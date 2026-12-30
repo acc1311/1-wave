@@ -151,10 +151,15 @@ object YtMusic {
     /** The largest picture on offer; Google's own are asked for at a size that stays sharp. */
     fun art(e: JsonElement?, size: Int = 544): String? = (e.first("thumbnails").list.lastOrNull()["url"].str)?.let { sized(it, size) }
     fun sized(url: String, size: Int): String = when {
-        "googleusercontent.com" in url || "ggpht.com" in url -> url.replace(Regex("=[wsh]\\d+.*$"), "") + "=w$size-h$size-l${if (size < 800) 90 else 95}-rj"
+        // A square that was cut around the face stays one in every size.
+        "googleusercontent.com" in url || "ggpht.com" in url -> url.replace(Regex("=[wsh]\\d+.*$"), "") + "=w$size-h$size${if (faced(url)) "-p" else ""}-l${if (size < 800) 90 else 95}-rj"
         "i.ytimg.com" in url -> url.substringBefore('?')
         else -> if (url.startsWith("//")) "https:$url" else url
     }
+    private val cut = Regex("=w(\\d+)-h(\\d+)-p\\b")
+    private fun faced(url: String) = cut.find(url)?.let { it.groupValues[1] == it.groupValues[2] } == true
+    /** A singer's picture as a square around the face. Artist pages offer a wide banner, of which a circle would show a blurred strip. */
+    fun face(url: String): String = if (("googleusercontent.com" in url || "ggpht.com" in url) && !faced(url)) url.replace(Regex("=[wsh]\\d+.*$"), "") + "=w544-h544-p-l90-rj" else url
     private val clip = Regex("i\\.ytimg\\.com/vi(?:_webp)?/([\\w-]{11})/")
     /** Where a picture can be had at this size, the best first. A video's own is asked for in its wide form: the older one is small and has black bars. */
     fun ways(url: String, size: Int): List<String> { clip.find(url)?.groupValues?.get(1)?.let { id -> val at = "https://i.ytimg.com/vi/$id/"; return ((if (size <= 180) listOf("mqdefault") else if (size <= 720) listOf("hq720", "sddefault") else listOf("maxresdefault", "hq720", "sddefault")).map { "$at$it.jpg" } + sized(url, size) + "${at}hqdefault.jpg").distinct() }
@@ -275,6 +280,13 @@ object YtMusic {
     // ---- opened pages
     /** The address of an artist who is only known by name; nobody else will do. */
     suspend fun artistNamed(name: String): String? { val n = flat(name); if (n.isEmpty()) return null; val r = search(name, SearchKind.Artists); return (listOfNotNull(r.top) + r.entries).filterIsInstance<Tile>().map { it.card }.firstOrNull { it.kind == Kind.Artist && flat(it.title) == n }?.id }
+    /** The picture of a singer known by address or by name, or null when there is none. */
+    suspend fun faceOf(id: String, name: String): String? {
+        val n = flat(name); val r = if (n.isEmpty()) null else search(name, SearchKind.Artists)
+        val all = r?.let { (listOfNotNull(it.top) + it.entries).filterIsInstance<Tile>().map { t -> t.card }.filter { c -> c.kind == Kind.Artist } }.orEmpty()
+        val hit = if (id.startsWith("UC")) all.firstOrNull { it.id == id } else all.firstOrNull { flat(it.title) == n }
+        return hit?.art ?: if (id.startsWith("UC")) artist(id).card.art else null
+    }
     suspend fun artist(id: String): Artist {
         val d = browse(id)
         val h = d.first("musicImmersiveHeaderRenderer") ?: d.first("musicVisualHeaderRenderer") ?: d.first("musicHeaderRenderer")

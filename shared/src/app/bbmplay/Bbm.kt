@@ -95,6 +95,7 @@ class Bbm(val platform: Platform) {
     init { Net.cacheDir = platform.cache }
     /** Only what lies behind is painted more simply: from the start on a weak device, later on when pictures are seen to come too late. */ var light by mutableStateOf(platform.weak)
     val library = Library(platform.dir, scope)
+    val faces = app.bbmplay.data.Faces(java.io.File(platform.cache, "faces.json"))
     private var serverFor: Triple<String, String, String>? = null; private var serverNow: Server? = null
     fun server(): Server? {
         val s = library.data.value.settings; val p = platform.secret("server") ?: return null; if (s.serverHost.isBlank()) return null
