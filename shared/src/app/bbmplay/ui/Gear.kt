@@ -29,4 +29,4 @@ import kotlin.math.*
 
 /** A page's sign in a bar or rail. The gear of the settings turns when they open, and carries a point of light while a new version waits. */
 @Composable fun Sign(gear: Boolean, on: Boolean, size: Dp, color: Color, line: @Composable () -> Unit) { if (!gear) return line(); val still = LocalStill.current; val a = animateFloatAsState(if (on) 120f else 0f, if (still) snap() else spring(0.6f, 70f), label = "gear")
-    Box { Ic(Icons.Rounded.Settings, size, paint.text, Modifier.graphicsLayer { rotationZ = a.value }); Dot(Modifier.align(Alignment.TopEnd).offset(4.dp, (-3).dp)) } }
+    Box { Ic(Icons.Rounded.Settings, size, color, Modifier.graphicsLayer { rotationZ = a.value }); Dot(Modifier.align(Alignment.TopEnd).offset(4.dp, (-3).dp)) } }

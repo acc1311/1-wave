@@ -31,8 +31,10 @@ internal fun Bbm.normalSpeed() { library.sound { it.copy(speed = 1f) }; platform
 @Composable
 internal fun FatSlide(value: Float, label: String, words: String, icon: ImageVector, modifier: Modifier = Modifier, step: Float = 0.01f, onChange: (Float) -> Unit) {
     val p = paint; val sh = RoundedCornerShape(20.dp); val now by rememberUpdatedState(value); val change by rememberUpdatedState(onChange); var focus by remember { mutableStateOf(false) }
+    // A remote uses the keys beside it: here left and right would hold it fast, with no way back to the list.
+    val tv = LocalForm.current == Form.Tv
     val content = @Composable { c: Color -> Row(Modifier.fillMaxSize().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) { Ic(icon, 22.dp, c); Spacer(Modifier.weight(1f)); T(words, Type.item, color = c) } }
-    Box(modifier.height(52.dp).onFocusChanged { focus = it.isFocused }.onPreviewKeyEvent { e -> val d = when (e.key) { Key.DirectionLeft -> -step; Key.DirectionRight -> step; else -> 0f }; if (d != 0f) { if (e.type == KeyEventType.KeyDown) change((now + d).coerceIn(0f, 1f)); true } else false }.focusable()
+    Box(modifier.height(52.dp).onFocusChanged { focus = it.isFocused }.then(if (tv) Modifier else Modifier.onPreviewKeyEvent { e -> val d = when (e.key) { Key.DirectionLeft -> -step; Key.DirectionRight -> step; else -> 0f }; if (d != 0f) { if (e.type == KeyEventType.KeyDown) change((now + d).coerceIn(0f, 1f)); true } else false }.focusable())
         .border(if (focus) 2.5.dp else 0.dp, if (focus) p.accent else Color.Transparent, sh)
         .clearAndSetSemantics { contentDescription = label; stateDescription = words; progressBarRangeInfo = ProgressBarRangeInfo(value, 0f..1f); setProgress { change(it.coerceIn(0f, 1f)); true } }
         .pointerInput(Unit) { detectTapGestures { change((it.x / size.width).coerceIn(0f, 1f)) } }
@@ -56,14 +58,15 @@ internal fun AppVolume(modifier: Modifier = Modifier) {
     val v = data.settings.volume.coerceIn(0f, 1f); val percent = (v * 100).roundToInt()
     fun set(n: Int) { val next = n.coerceIn(0, 100) / 100f; if (next != app.library.data.value.settings.volume) app.player.volume(next) }
     @Composable fun Key(symbol: String, label: String, by: Int) = Box(Modifier.size(48.dp).tap(CircleShape, label = label) { set((app.library.data.value.settings.volume * 100).roundToInt() + by) }.semantics { contentDescription = label }.clip(CircleShape).background(p.text.copy(0.08f)), contentAlignment = Alignment.Center) { T(symbol, Type.title.copy(fontSize = 24.sp, lineHeight = 28.sp, letterSpacing = 0.sp), Modifier.clearAndSetSemantics { }) }
+    val by = if (LocalForm.current == Form.Tv) 5 else 1; val much = if (by == 5) "five" else "one"
     val device = when (LocalForm.current) { Form.Tv -> "TV"; Form.Desk -> "computer"; else -> "device" }
     Column(modifier.fillMaxWidth().padding(horizontal = 14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Column { T("Volume", Type.item)
             T(if (data.sound.exact) "Exact USB output is on. Set the volume on your DAC." else "Changes 1-wave only. Your $device volume stays the same.", Type.small.copy(fontSize = 12.5.sp, lineHeight = 16.sp), color = p.soft, lines = 3) }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Key("−", "Volume down one percent", -1)
+            Key("−", "Volume down $much percent", -by)
             FatSlide(v, "1-wave volume", if (percent == 0) "Muted" else "$percent%", if (percent == 0) Icons.AutoMirrored.Rounded.VolumeOff else Icons.AutoMirrored.Rounded.VolumeUp, Modifier.weight(1f)) { set((it * 100).roundToInt()) }
-            Key("+", "Volume up one percent", 1)
+            Key("+", "Volume up $much percent", by)
         }
         if (!data.sound.exact) Presets(listOf((if (percent == 0) "Unmute" else "Mute") to (percent == 0), "Night" to (percent == 5), "Half" to (percent == 50), "Full" to (percent == 100))) { when (it) { 0 -> app.player.mute(); 1 -> set(5); 2 -> set(50); else -> set(100) } }
     }
