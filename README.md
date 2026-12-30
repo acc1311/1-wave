@@ -49,11 +49,7 @@ Frosted glass, soft colour that follows your music, and one calm design on every
 </tr>
 <tr>
 <td width="50%" valign="top" align="center"><strong>Lyrics · 2.0.21</strong><br><br><img src="docs/images/Screenshot_2026-12-30_185622.png" width="100%" alt="1-wave 2.0.21 desktop Lyrics"></td><td width="50%" valign="top" align="center"><strong>Settings · 2.0.21</strong><br><br><img src="docs/images/Screenshot_2026-12-30_185639.png" width="100%" alt="1-wave 2.0.21 desktop Settings"></td></tr><tr><td width="50%" valign="top" align="center"><strong>About Version 2.0.21</strong><br><br><img src="docs/images/Screenshot_2026-12-30_185650.png" width="100%" alt="1-wave 2.0.21 desktop About Version 2.0.21"></td>
-<td width="50%" valign="top" align="center"><strong>Settings · 2.0.21</strong><br><br><img src="docs/images/Screenshot_2026-12-30_185639.png" width="100%" alt="1-wave 2.0.21 desktop Settings"></td>
-</tr>
-<tr>
-<td width="50%" valign="top" align="center"><strong>About Version 2.0.21</strong><br><br><img src="docs/images/Screenshot_2026-12-30_185650.png" width="100%" alt="1-wave 2.0.21 desktop About Version 2.0.21"></td>
-<td width="50%" valign="top" align="center"></td>
+<td width="50%" valign="top" align="center">
 </tr>
 </table>
 
