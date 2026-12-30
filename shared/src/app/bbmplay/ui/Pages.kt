@@ -55,7 +55,7 @@ fun PageView(page: Page, modifier: Modifier = Modifier) = Box(modifier.fillMaxSi
     when (page) {
         Page.Home -> HomePage(); Page.Explore -> ExplorePage(); Page.Mine -> MinePage()
         is Page.Opened -> OpenedPage(page.card); is Page.ArtistPage -> ArtistView(page); is Page.Listing -> ListingPage(page.title, page.more); is Page.Mine2 -> MineList(page.what); is Page.OwnList -> OwnListPage(page.id)
-        Page.RadioPage -> RadioView(); Page.ConcertsPage -> ConcertsView(); Page.Studio -> StudioView(Modifier.widthIn(max = 1180.dp), PaddingValues(top = LocalHead.current + 14.dp, bottom = LocalFoot.current + 24.dp)); Page.Rotation -> LookBack(); Page.SettingsPage -> SettingsView(); is Page.ImportPage -> ImportView(page.link); Page.Licences -> LicencesView(); Page.About -> AboutView()
+        Page.RadioPage -> RadioView(); Page.ConcertsPage -> ConcertsView(); Page.Studio -> StudioView(Modifier.widthIn(max = 1180.dp), PaddingValues(top = LocalHead.current + 14.dp, bottom = LocalFoot.current + 24.dp)); Page.Rotation -> LookBack(); Page.SettingsPage -> SettingsView(); is Page.ImportPage -> ImportView(page.link); is Page.ImportSong -> ImportSongView(page.want); Page.Licences -> LicencesView(); Page.About -> AboutView()
     }
 }
 @Composable fun pads() = PaddingValues(top = LocalHead.current + 12.dp, bottom = LocalFoot.current + 28.dp)
@@ -633,7 +633,7 @@ fun MinePage() { val app = LocalApp.current; val d by app.library.data.collectAs
         items(lists.size, { lists[it].id }) { i -> val pl = lists[i]; Row(Modifier.fillMaxWidth().padding(horizontal = side(), vertical = 6.dp).raisedCard(RoundedCornerShape(22.dp)).tap(RoundedCornerShape(22.dp), sink = 0.985f, hold = { menu(listMenu(app, pl.name, pl.tracks, pl, menu)) }) { app.nav.go(Page.OwnList(pl.id)) }.padding(8.dp), verticalAlignment = Alignment.CenterVertically) { Cover(pl, 58.dp); Spacer(Modifier.width(14.dp)); Column(Modifier.weight(1f)) { T(labels.getValue(pl.id), Type.item); T(songCount(pl.tracks.size), Type.small, color = p.soft) }; Ic(Icons.AutoMirrored.Rounded.KeyboardArrowRight, 22.dp, p.faint) } } }
         val s = d.saved.filter { when (f) { 0 -> it.kind == Kind.Playlist || it.kind == Kind.Podcast; 1 -> it.kind == Kind.Album || it.kind == Kind.Concert; else -> it.kind == Kind.Artist } }; items(s.size) { CardRow(s[it]) }
         if (f == 1 && app.server() != null) item { val a = load("server:new", 10) { app.server()!!.albums("newest") }.state.value; if (a is Load.Done) Box(Modifier.padding(top = 16.dp)) { ShelfView(Shelf("On your server", a.v, strap = "YOUR OWN MUSIC")) } }
-        if (s.isEmpty() && (f != 0 || d.playlists.isEmpty())) item { Sorry(when (f) { 0 -> "Make your first playlist, or bring yours from another service"; 1 -> "Albums you keep appear here"; else -> "Artists you follow appear here" }, icon(when (f) { 0 -> Kind.Playlist; 1 -> Kind.Album; else -> Kind.Artist }), if (f == 0 && form != Form.Tv) "Bring my playlists" else null) { app.nav.go(Page.ImportPage()) } }
+        if (s.isEmpty() && (f != 0 || d.playlists.isEmpty())) item { Sorry(when (f) { 0 -> "Make your first playlist, or bring yours from another service"; 1 -> "Albums you keep appear here"; else -> "Artists you follow appear here" }, icon(when (f) { 0 -> Kind.Playlist; 1 -> Kind.Album; else -> Kind.Artist }), if (f == 0) "Bring my playlists" else null) { app.nav.go(Page.ImportPage()) } }
     } }
 @Composable
 fun MineList(what: String) { if (what == "own") { DeviceLibrary(); return }; if (what == "queued") { QueuedSongs(); return }; val export = LocalMenu.current; val app = LocalApp.current; val d by app.library.data.collectAsState(); val p = paint
@@ -717,7 +717,7 @@ fun LookBack() { val app = LocalApp.current; val h by app.library.history.collec
             item { ShelfView(Shelf("Your artists", l.artists.take(15).map { Tile(Card(Kind.Artist, it.id.orEmpty(), it.name, "${it.seconds / 60} min", it.art)) })) }
             item { Heading("Your songs") }; val songs = l.songs.take(50).map { x -> Track(x.id!!, x.name, listOf(Ref(x.sub)), art = x.art, source = if (x.id.length == 11) Source.YouTube else if ("archive.org" in x.id) Source.Archive else Source.File) }; items(songs.size) { i -> SongRow(songs[i], number = i + 1, sub = "${songs[i].artist} • ${l.songs[i].plays} times") { app.player.play(songs, i, "Your songs") } } } } }
 
-// ---- bringing playlists
+// ---- sending playlists
 private fun exportMenu(app: Bbm, name: String, songs: List<Track>): Menu.Quick {
     fun save(ext: String) {
         app.scope.launch {
@@ -738,162 +738,6 @@ private fun exportMenu(app: Bbm, name: String, songs: List<Track>): Menu.Quick {
         QuickAct(Icons.Rounded.IosShare, "CSV", "For spreadsheets and transfer tools") { save("csv") },
         QuickAct(Icons.AutoMirrored.Rounded.QueueMusic, "Text", "One artist and song per line") { save("txt") }
     ))
-}
-
-@Composable
-fun ImportView(link: String) {
-    val app = LocalApp.current
-    val p = paint
-    var text by remember { mutableStateOf(link) }
-    val sc = rememberCoroutineScope()
-    var note by remember { mutableStateOf("") }
-    var name by remember { mutableStateOf("") }
-    var done by remember { mutableFloatStateOf(-1f) }
-    var missed by remember { mutableStateOf<List<Import.Wanted>>(emptyList()) }
-    var tracks by remember { mutableStateOf<List<Track>>(emptyList()) }
-    var job by remember { mutableStateOf<Job?>(null) }
-    var onlyFlac by remember { mutableStateOf(false) }
-    var choices by remember { mutableStateOf<List<Import.Found>>(emptyList()) }
-    fun reset() { tracks = emptyList(); missed = emptyList(); choices = emptyList(); note = "" }
-    fun go(raw: String, selected: Import.Found? = null) {
-        if (job != null) return
-        reset()
-        if (selected == null && raw.isBlank()) { note = "Paste a playlist link or select a file"; return }
-        job = sc.launch(start = CoroutineStart.LAZY) {
-            note = "Reading playlist."
-            try {
-                val lists = withContext(Dispatchers.Default) {
-                    val input = raw.trim().removePrefix("\uFEFF")
-                    when {
-                        selected != null -> listOf(selected)
-                        !input.startsWith("{") -> listOf(Import.read(input))
-                        else -> Import.spotifyFile(input).ifEmpty {
-                            val file = PlaylistFiles.read(input)
-                            listOf(Import.Found(file.name, file.songs.map { Import.Wanted(it.title, it.artist, it.seconds, it.video) }))
-                        }
-                    }
-                }
-                if (lists.size > 1) {
-                    choices = lists
-                    note = "Choose a Spotify playlist"
-                    return@launch
-                }
-                val found = lists.single()
-                val card = found.card
-                var extra = found.notice.orEmpty()
-                var wanted = found.wanted
-                name = found.name
-                if (card != null) {
-                    val c = withContext(Dispatchers.Default) { YtMusic.collection(card) }
-                    name = c.card.title
-                    val all = c.tracks.toMutableList()
-                    val seen = mutableSetOf<String>()
-                    var n = c.next
-                    while (all.size < PlaylistFiles.LIMIT) {
-                        val token = n ?: break
-                        if (!seen.add(token)) break
-                        note = "${all.size} songs found."
-                        val (chunk, next) = withContext(Dispatchers.Default) { YtMusic.collectionMore(token) }
-                        all.addAll(chunk)
-                        n = next
-                        if (chunk.isEmpty()) break
-                    }
-                    if (n != null || all.size > PlaylistFiles.LIMIT) extra = "Only the first available songs are shown (up to 10,000)."
-                    val visible = all.take(PlaylistFiles.LIMIT)
-                    if (onlyFlac) wanted = visible.map { Import.Wanted(it.title, it.artist, it.seconds) }
-                    else tracks = visible
-                }
-                if (wanted.isNotEmpty()) {
-                    note = if (onlyFlac) "Checking FLAC files on this device…" else "Matching songs…"
-                    val local = if (onlyFlac) withContext(Dispatchers.IO) {
-                        app.platform.ownMusic(app.library.data.value.settings)
-                            .filter { it.flac || it.id.endsWith(".flac", true) }
-                            .groupBy { Import.matchKey(it.title, it.artist) }
-                    } else emptyMap()
-                    val unique = withContext(Dispatchers.Default) { wanted.distinct() }
-                    val matches = HashMap<Import.Wanted, Track?>()
-                    var start = 0
-                    while (start < unique.size) {
-                        ensureActive()
-                        val end = minOf(unique.size, start + if (onlyFlac || unique[start].video != null) 128 else 8)
-                        val block = unique.subList(start, end)
-                        val results = withContext(Dispatchers.IO) {
-                            block.chunked(4).flatMap { batch ->
-                                batch.map { w -> async {
-                                    val id = w.video
-                                    try {
-                                        when {
-                                            onlyFlac -> local[Import.matchKey(w.title, w.artist)]?.firstNotNullOfOrNull { t ->
-                                                if (w.seconds > 0 && t.seconds > 0 && kotlin.math.abs(w.seconds - t.seconds) > 4) null
-                                                else app.platform.localFlac(t.id)?.let { t.copy(quality = it) }
-                                            }
-                                            id != null -> Track(id, w.title, listOf(Ref(w.artist)), art = "https://i.ytimg.com/vi/$id/hqdefault.jpg", seconds = w.seconds)
-                                            else -> YtMusic.match(w.title, w.artist, w.seconds)
-                                        }
-                                    } catch (e: kotlinx.coroutines.CancellationException) { throw e }
-                                    catch (_: Exception) { null }
-                                } }.awaitAll()
-                            }
-                        }
-                        block.forEachIndexed { i, w -> matches[w] = results[i] }
-                        start = end
-                        done = end.toFloat() / unique.size
-                        note = "Checked $end of ${unique.size} distinct songs"
-                    }
-                    missed = wanted.filter { matches[it] == null }
-                    tracks = wanted.mapNotNull { matches[it] }
-                }
-                note = (if (tracks.isEmpty()) "No matches. Try another link or file." else name + " · " + tracks.size + " matched") +
-                    (if (missed.isEmpty()) "" else " · " + missed.size + " unmatched") + "\n" + extra
-            } catch (e: CancellationException) { reset(); note = "Import cancelled"; throw e }
-            catch (e: Exception) { note = plain(e) }
-            finally { done = -1f; job = null }
-        }
-        job?.start()
-    }
-    LaunchedEffect(link) { if (link.isNotEmpty()) go(link) }
-    Rows(contentPadding = pads()) {
-        item {
-            PageTop("Import playlist")
-            Column(Modifier.padding(horizontal = side()).widthIn(max = 760.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                T("Import up to 10,000 songs from Spotify playlist JSON, 1-wave JSON, CSV or text. Public Spotify, Apple Music, Deezer, Tidal, YouTube Music, Gaana and JioSaavn links may show only a preview.", Type.body, color = p.soft, lines = 8)
-                if (job == null) {
-                    Toggle("FLAC only", "Match files on this device by title and artist. Skip songs without a FLAC header.", onlyFlac) { onlyFlac = !onlyFlac; tracks = emptyList(); missed = emptyList() }
-                    Field(text, "Playlist link or song list", Modifier.fillMaxWidth(), Icons.Rounded.Link, lines = 4) { reset(); text = it }
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Pill("Preview", Icons.Rounded.Link, true) { go(text) }
-                        Pill("Open file", Icons.Rounded.FileOpen) { app.platform.pickText { sc.launch { text = ""; go(it) } } }
-                    }
-                } else {
-                    if (done >= 0f) Filling(done, "Matching songs", Modifier.fillMaxWidth())
-                    Pill("Cancel", Icons.Rounded.Close) { job?.cancel() }
-                }
-                if (note.isNotBlank()) T(note.trim(), Type.item, lines = 8)
-                if (tracks.isNotEmpty()) {
-                    Pill("Save playlist", Icons.Rounded.Check, true, true) {
-                        val pl = app.library.create(name.ifBlank { "Imported songs" }, tracks)
-                        app.nav.back()
-                        app.nav.go(Page.OwnList(pl.id))
-                    }
-                }
-                if (missed.isNotEmpty()) Pill("Export unmatched", Icons.Rounded.FileDownload) {
-                    val pending = missed
-                    sc.launch {
-                        val csv = withContext(Dispatchers.Default) { PlaylistFiles.csv(pending.map { PlaylistFiles.Item(it.title, it.artist, it.seconds, it.video) }) }
-                        app.platform.saveText("unmatched.csv", csv) { if (it) app.say("Saved") }
-                    }
-                }
-            }
-        }
-        items(choices.size) { i ->
-            val choice = choices[i]
-            Box(Modifier.padding(horizontal = side(), vertical = 4.dp)) {
-                Pill(choice.name + " · " + choice.wanted.size, Icons.AutoMirrored.Rounded.QueueMusic) { go("", choice) }
-            }
-        }
-        items(missed.size) { i -> T("Missing · " + missed[i].title + "  " + missed[i].artist, Type.small, Modifier.padding(horizontal = side(), vertical = 6.dp), color = p.soft) }
-        items(tracks.size) { i -> T((i+1).toString() + "   " + tracks[i].title + " · " + tracks[i].artist, Type.body, Modifier.padding(horizontal = side(), vertical = 8.dp), lines = 2) }
-    }
 }
 
 // ---- settings

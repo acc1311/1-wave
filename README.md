@@ -68,7 +68,7 @@ Double-tap the artwork to skip 10 seconds, fold the phone dock as you scroll, an
 - Lossless concerts in FLAC, many in 24-bit, from the Internet Archive
 - 50,000 radio stations, some of them lossless
 - Music files on your device, and your own Navidrome or Subsonic server
-- Playlists brought over by link from Spotify, Apple Music, Deezer, Tidal, JioSaavn and YouTube
+- Playlists and liked songs brought over from Spotify, Apple Music, YouTube Music, Deezer and Tidal, by public link or from the file each service gives its users. No password needed; unsure matches are shown for checking
 
 ## Sound
 

@@ -153,8 +153,12 @@ object AutoEq {
 
 /** Playlists from elsewhere, read from their public pages. */
 object Import {
-    data class Wanted(val title: String, val artist: String, val seconds: Int, val video: String? = null)
-    data class Found(val name: String, val wanted: List<Wanted> = emptyList(), val card: Card? = null, val notice: String? = null)
+    @kotlinx.serialization.Serializable
+    data class Wanted(val title: String, val artist: String, val seconds: Int, val video: String? = null, val album: String = "")
+    /** [origin] stays the same when the same list is brought over again. [liked]: these are the songs with a heart. */
+    data class Found(val name: String, val wanted: List<Wanted> = emptyList(), val card: Card? = null, val notice: String? = null, val origin: String? = null, val liked: Boolean = false)
+    /** "Artist - Title", as people write songs down. */
+    internal fun spoken(line: String): Wanted { val parts = line.split(" - ", limit = 2); return if (parts.size == 2) Wanted(parts[1].trim(), parts[0].trim(), 0) else Wanted(line.trim(), "", 0) }
     private const val MAX = PlaylistFiles.LIMIT
     private const val PREVIEW = "Only publicly listed tracks can be read. For private or incomplete lists, import an exported file."
     private val short = setOf("spotify.link", "link.deezer.com", "deezer.page.link", "dzr.page.link")
@@ -181,15 +185,15 @@ object Import {
     }
 
     // Spotify account data exports can contain multiple playlists and podcast rows.
-    fun spotifyFile(text: String): List<Found> {
-        val root = json.parseToJsonElement(text)
+    fun spotifyFile(text: String): List<Found> = spotifyFile(json.parseToJsonElement(text))
+    internal fun spotifyFile(root: kotlinx.serialization.json.JsonElement): List<Found> {
         val lists = root["playlists"].list.ifEmpty { if (root["items"] != null) listOf(root) else emptyList() }
         return lists.mapNotNull { p ->
             val rows = p["items"].list
             val songs = rows.mapNotNull { row ->
                 val t = row["track"]
                 val title = t["trackName"].str?.trim()?.takeIf { it.isNotEmpty() }
-                title?.let { Wanted(it, t["artistName"].str.orEmpty().trim(), 0) }
+                title?.let { Wanted(it, t["artistName"].str.orEmpty().trim(), 0, album = t["albumName"].str.orEmpty().trim()) }
             }
             if (songs.isEmpty()) null else Found(p["name"].str ?: "Spotify", songs.take(MAX),
                 notice = if (rows.size > minOf(MAX, songs.size))
@@ -201,21 +205,15 @@ object Import {
 
     suspend fun read(link: String): Found {
         val input = link.trim().removePrefix("\uFEFF")
-        val header = input.lineSequence().first().lowercase()
-        if ((header.contains("track name") || header.contains("track title") ||
-            (header.contains("artist") && (header.contains("title") || header.startsWith("name\t")))) &&
-            (header.contains(',') || header.contains('\t'))) {
-            val songs = csv(input.lines())
+        ListFiles.table(input)?.let { t ->
+            val songs = ListFiles.songs("Imported songs", t).flatMap { it.wanted }
             return Found("Imported songs", songs.take(MAX), notice = if (songs.size > MAX) "Only the first 10,000 songs were read." else null)
         }
-        service(input)?.let { return from(it) }
-        youtubeList(input)?.let { return Found("", card = Card(Kind.Playlist, "VL" + it.removePrefix("VL"), "Playlist")) }
+        service(input)?.let { return from(it).copy(origin = it) }
+        youtubeList(input)?.let { return Found("", card = Card(Kind.Playlist, "VL" + it.removePrefix("VL"), "Playlist"), origin = "youtube:list:" + it.removePrefix("VL")) }
         if (url.containsMatchIn(input)) throw java.io.IOException("Use a public playlist link from a supported service.")
         val lines = input.lines().filter { it.isNotBlank() }
-        if (lines.size > 1 || " - " in input) return Found("Imported songs", notice = if (lines.size > MAX) "Only the first 10,000 songs were read." else null, wanted = lines.take(MAX).map { line ->
-            val parts = line.split(" - ", limit = 2)
-            if (parts.size == 2) Wanted(parts[1].trim(), parts[0].trim(), 0) else Wanted(line.trim(), "", 0)
-        })
+        if (lines.size > 1 || " - " in input) return Found("Imported songs", notice = if (lines.size > MAX) "Only the first 10,000 songs were read." else null, wanted = lines.take(MAX).map(::spoken))
         throw java.io.IOException("Paste a public playlist or a list of songs.")
     }
     private val gone get() = java.io.IOException("This list is private, empty or unavailable. Try a public link or an exported file.")
@@ -372,34 +370,4 @@ object Import {
         val d = ask(1)
         fun w(x: kotlinx.serialization.json.JsonElement): Wanted { val i = x["more_info"]; return Wanted(clean(x["title"].str.orEmpty()), clean(i.at("artistMap", "primary_artists").list.mapNotNull { it["name"].str }.joinToString(", ").ifEmpty { i["music"].str.orEmpty() }), i["duration"].str?.toIntOrNull() ?: 0) }
         if (kind == "song") return d["songs"].list.map(::w).let { Found(it.firstOrNull()?.title.orEmpty(), it.take(1)) }; val out = d["list"].list.map(::w).toMutableList(); val all = d["list_count"].str?.toIntOrNull() ?: 0; var n = 2; while (out.size < all && n <= 50) { val x = ask(n++)["list"].list; if (x.isEmpty()) break; out += x.map(::w) }; return Found(clean(d["title"].str.orEmpty()).ifEmpty { "JioSaavn" }, out) }
-    private fun csv(lines: List<String>): List<Wanted> {
-        val separator = if ('\t' in lines.first()) '\t' else ','
-        fun cells(l: String): List<String> {
-            val out = mutableListOf(StringBuilder())
-            var quoted = false
-            var i = 0
-            while (i < l.length) {
-                val ch = l[i++]
-                when {
-                    ch == '"' && quoted && l.getOrNull(i) == '"' -> { out.last().append('"'); i++ }
-                    ch == '"' -> quoted = !quoted
-                    ch == separator && !quoted -> out.add(StringBuilder())
-                    else -> out.last().append(ch)
-                }
-            }
-            return out.map { it.toString() }
-        }
-        val head = cells(lines[0]).map { it.trim().lowercase() }
-        val t = head.indexOfFirst { it in setOf("name", "track name", "track title", "title") }
-        val a = head.indexOfFirst { it in setOf("artist", "artists", "artist name", "artist name(s)", "artist names", "artist(s)") }
-        val d = head.indexOfFirst { "duration" in it || it == "time" }
-        val video = head.indexOf("youtube music url")
-        return lines.asSequence().drop(1).map(::cells).filter { t in it.indices && it[t].isNotBlank() }.take(MAX + 1).map {
-            val value = it.getOrNull(d)?.trim().orEmpty()
-            val seconds = if (':' in value) value.split(':').fold(0L) { total, part -> total * 60 + (part.toLongOrNull() ?: 0L) }
-                else (value.toLongOrNull() ?: 0L) / (if (head.getOrNull(d) == "time" || head.getOrNull(d)?.contains("seconds") == true) 1 else 1000)
-            Wanted(it[t].trim(), it.getOrNull(a).orEmpty().replace(';', ','), seconds.coerceIn(0L, Int.MAX_VALUE.toLong()).toInt(),
-                it.getOrNull(video)?.takeIf { link -> link.isNotBlank() }?.let(::youtubeVideo))
-        }.toList()
-    }
 }
