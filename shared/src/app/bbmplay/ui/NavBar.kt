@@ -49,7 +49,7 @@ internal class Tab(val page: Page, val name: String, val icon: ImageVector)
 internal val tabs = listOf(Tab(Page.Home, "Home", Icons.Rounded.Home), Tab(Page.Explore, "Explore", Icons.Rounded.Explore), Tab(Page.Mine, "Library", Icons.Rounded.LibraryMusic))
 
 /** The measures of the bar at the foot. They are the same on every page. */
-internal object Bar { val Tall = 44.dp; val Wide = 48.dp; /** A sign in it. */ val Sign = 23.dp; val Song = 66.dp; val Gap = 8.dp; val Below = 8.dp; /** One sign, when song and signs share a line. */ val Close = 45.dp }
+internal object Bar { val Tall = 44.dp; val Wide = 48.dp; /** A sign in it. */ val Sign = 23.dp; /** From the rim to the lit capsule. */ val Inset = 3.5.dp; val Song = 66.dp; val Gap = 8.dp; val Below = 8.dp; /** One sign, when song and signs share a line. */ val Close = 45.dp }
 
 /** How far the floating bar is drawn together: it follows the hand while a page is scrolled and settles on one side when it rests. */
 internal class Fold(private val reach: Float, private val fixed: Boolean = false) : NestedScrollConnection { var goal by mutableFloatStateOf(0f); var down = false
@@ -93,7 +93,7 @@ internal fun FootBar(app: Bbm, fold: Fold, l: List<Tab>, modifier: Modifier, tal
 private fun TabBar(app: Bbm, l: List<Tab>) { val menu = LocalMenu.current; val nav = app.nav
     val at = if (nav.spot) l.size else l.indexOfFirst { it.page == nav.current.page }.let { if (it >= 0) it else l.indexOfFirst { t -> t.page == nav.tab } }
     Box(Modifier.fillMaxSize()) { SmokePane()
-        Glider(l.size + 1, at, Modifier.fillMaxSize().padding(3.5.dp), glass = true, name = { l.getOrNull(it)?.name ?: "Search" },
+        Glider(l.size + 1, at, Modifier.fillMaxSize().padding(horizontal = Bar.Inset), glass = true, inset = Bar.Inset, name = { l.getOrNull(it)?.name ?: "Search" },
             onPick = { i -> l.getOrNull(i)?.let { nav.go(it.page) } ?: run { nav.spot = true } },
             onHold = { i -> if (i == l.size) menu(searches(app)) else if (i < 3) menu(more(app, i, menu)) },
             lit = { i -> val t = l.getOrNull(i); val c = paint.text; if (t?.page == Page.SettingsPage) Sign(true, true, Bar.Sign, c) { Ic(t.icon, Bar.Sign, c) } else Ic(BarIcons.lit(t?.page), Bar.Sign, c) }) { i, c -> val t = l.getOrNull(i); Sign(t?.page == Page.SettingsPage, false, Bar.Sign, c) { Ic(t?.icon ?: Icons.Rounded.Search, Bar.Sign, c) } } } }

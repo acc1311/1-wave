@@ -515,17 +515,17 @@ fun TitleBlock(t: Track, big: Boolean, modifier: Modifier = Modifier) {
     val l = listOf(Triple("home", "Home", Icons.Rounded.Home), Triple("cover", "Player", Icons.Rounded.MusicNote), Triple("lyrics", "Lyrics", Icons.Rounded.Lyrics), Triple("queue", "Up next", Icons.AutoMirrored.Rounded.QueueMusic))
     val at = when (nav.side) { "lyrics" -> 2; "queue" -> 3; else -> 1 }
     Box(Modifier.widthIn(max = 500.dp).fillMaxWidth().height(Bar.Tall)) { SmokePane()
-        Glider(l.size, at, Modifier.fillMaxSize().padding(3.5.dp), glass = true, name = { l[it].second }, onPick = { i -> if (i == 0) nav.go(Page.Home) else nav.side = l[i].first }) { i, c -> Ic(l[i].third, Bar.Sign, c) } } }
+        Glider(l.size, at, Modifier.fillMaxSize().padding(horizontal = Bar.Inset), glass = true, inset = Bar.Inset, name = { l[it].second }, onPick = { i -> if (i == 0) nav.go(Page.Home) else nav.side = l[i].first }) { i, c -> Ic(l[i].third, Bar.Sign, c) } } }
 
 /** What one does with a playing song, on a pane of the same glass right above the timeline. */
 @Composable private fun PlayerActs(t: Track) {
     val app = LocalApp.current; val menu = LocalMenu.current; val data by app.library.data.collectAsState(); val p = paint; val speed = data.sound.speed
     val floats = app.platform.floats
     @Composable fun RowScope.Tool(icon: ImageVector, label: String, on: Boolean = false, hold: (() -> Unit)? = null, go: () -> Unit) {
-        Box(Modifier.weight(1f).fillMaxHeight().tap(CircleShape, sink = 0.93f, hold = hold, onClick = go).semantics { contentDescription = label }.then(if (on) Modifier.background(p.text.copy(0.175f), CircleShape) else Modifier), contentAlignment = Alignment.Center) {
+        Box(Modifier.weight(1f).fillMaxHeight().tap(CircleShape, sink = 0.93f, hold = hold, onClick = go).semantics { contentDescription = label }.then(if (on) Modifier.padding(vertical = Bar.Inset).background(p.text.copy(0.175f), CircleShape) else Modifier), contentAlignment = Alignment.Center) {
             Ic(icon, Bar.Sign, if (icon == Icons.Rounded.Favorite) Color(0xFFFF4D6D) else p.text) } }
     val loved = remember(data.liked, t.id) { data.liked.any { it.id == t.id } }; var spot by remember { mutableStateOf<Offset?>(null) }
-    Box(Modifier.widthIn(max = 500.dp).fillMaxWidth().height(Bar.Tall)) { SmokePane(); Row(Modifier.fillMaxSize().padding(3.5.dp)) {
+    Box(Modifier.widthIn(max = 500.dp).fillMaxWidth().height(Bar.Tall)) { SmokePane(); Row(Modifier.fillMaxSize().padding(horizontal = Bar.Inset)) {
         Box(Modifier.weight(1f).onGloballyPositioned { if (it.isAttached) spot = it.boundsInRoot().center }) { Row { Tool(if (loved) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder, if (loved) "Remove from liked songs" else "Like", hold = if (t.live) null else ({ menu(Menu.Add(listOf(t))) })) { app.like(t, spot); app.platform.tick() } } }
         if (!t.live && t.source != Source.File) { val saved = t.id in data.downloads; val job = app.downloads.jobs.any { it.track.id == t.id && it.failed == null }
             Tool(if (saved) Icons.Rounded.DownloadDone else Icons.Rounded.Download, if (saved || job) "View downloads" else "Download", job) { if (saved || job) menu(Menu.Loads) else app.downloads.add(listOf(t)) } }
