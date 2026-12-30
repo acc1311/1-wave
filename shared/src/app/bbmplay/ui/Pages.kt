@@ -170,7 +170,7 @@ private fun HomeFeed(regionKey: String) {
             item("album-stage") { AlbumStage(featured.first().card) }
             if (featured.size > 1) item("album-rail") {
                 BoxWithConstraints(Modifier.fillMaxWidth()) {
-                    ShelfView(Shelf("Featured albums", featured.drop(1)), tile = if (tv) tile() else ((maxWidth - side() * 2 - 60.dp) / 5).coerceIn(150.dp, 216.dp))
+                    ShelfView(Shelf("Featured albums", featured.drop(1)), poster = true, tile = if (tv) tile() else ((maxWidth - side() * 2 - 60.dp) / 5).coerceIn(160.dp, 232.dp))
                 }
             }
         }
@@ -310,17 +310,17 @@ private fun RecentCovers(recent: List<Track>) {
 /** An album across the whole page: its cover, and its colours melted behind it. On a television it is one single place for the remote. */
 @Composable
 private fun AlbumStage(album: Card) {
-    val app = LocalApp.current; val tv = LocalForm.current == Form.Tv; val menu = LocalMenu.current; val shape = RoundedCornerShape(26.dp); val cover = RoundedCornerShape(16.dp)
+    val app = LocalApp.current; val tv = LocalForm.current == Form.Tv; val menu = LocalMenu.current; val shape = RoundedCornerShape(26.dp)
     val dark = Color(0xFF0C0C10); var asked by remember(album.id) { mutableStateOf(false) }
-    Box(Modifier.padding(horizontal = side()).fillMaxWidth().height(if (tv) 218.dp else 256.dp).tap(shape, sink = 0.99f, label = "Open " + album.title, hold = { menu(Menu.ForCard(album)) }) { app.open(album) }.clip(shape).background(dark)) {
-        // On a weak device one plain run of colour does, painted at once.
-        val tones = rememberTones(album.art)
-        if (app.light) Box(Modifier.fillMaxSize().background(Brush.linearGradient(listOf((tones ?: Violet).glow, (tones ?: Violet).second, dark).map { androidx.compose.ui.graphics.lerp(it, dark, .55f) }))) else CompositionLocalProvider(LocalStill provides true) { Fluid(tones) }
-        Row(Modifier.fillMaxSize().padding(if (tv) 22.dp else 26.dp), verticalAlignment = Alignment.CenterVertically) {
-            Art(album.art, Modifier.fillMaxHeight().aspectRatio(1f).shadow(18.dp, cover), cover, 640)
-            Column(Modifier.weight(1f).padding(start = if (tv) 26.dp else 30.dp)) {
+    // The picture lies at the right and melts into its own colour, on which the words stand. One picture and two runs of colour: light enough for any television.
+    val tones = rememberTones(album.art) ?: Violet; val base = calm(androidx.compose.ui.graphics.lerp(tones.glow, dark, .26f), .11f); val far = calm(androidx.compose.ui.graphics.lerp(tones.second, dark, .46f), .07f); val high = if (tv) 192.dp else 288.dp
+    Box(Modifier.padding(horizontal = side()).fillMaxWidth().height(high).tap(shape, sink = 0.99f, label = "Open " + album.title, hold = { menu(Menu.ForCard(album)) }) { app.open(album) }.clip(shape).drawBehind { drawRect(Brush.horizontalGradient(listOf(far, base), 0f, size.width - high.toPx() * 1.5f)) }) {
+        Art(album.art, Modifier.align(Alignment.CenterEnd).fillMaxHeight().width(high * 1.5f), androidx.compose.ui.graphics.RectangleShape, 960)
+        Box(Modifier.align(Alignment.CenterEnd).fillMaxHeight().width(high * 1.5f + 1.dp).background(Brush.horizontalGradient(0f to base, .10f to base.copy(.96f), .42f to base.copy(.52f), .80f to base.copy(.08f), 1f to Color.Transparent)))
+        Row(Modifier.fillMaxSize().padding(horizontal = if (tv) 30.dp else 38.dp, vertical = 22.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.fillMaxWidth(if (tv) .66f else .60f)) {
                 T("Featured album", Type.small, color = Color.White.copy(.78f))
-                T(album.title, Type.hero.copy(fontSize = 38.sp, lineHeight = 42.sp, letterSpacing = (-1).sp), Modifier.padding(top = 4.dp), Color.White, 2)
+                T(album.title, Type.hero.copy(fontSize = if (tv) 40.sp else 46.sp, lineHeight = if (tv) 44.sp else 50.sp, letterSpacing = (-1).sp), Modifier.padding(top = 4.dp), Color.White, 2)
                 if (album.subtitle.isNotBlank()) T(album.subtitle, Type.item.copy(fontWeight = FontWeight.Medium), Modifier.padding(top = 6.dp), Color.White.copy(.84f))
                 if (!tv) Row(Modifier.padding(top = 20.dp).height(44.dp).tap(CircleShape, label = "Play " + album.title) {
                     if (!asked) { asked = true; app.scope.launch { try { app.player.play(openCard(app, album).tracks, 0, album.title) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { app.say("That didn't load") } finally { asked = false } } }
@@ -469,7 +469,7 @@ private fun ExploreFeed(market: String) {
             BoxWithConstraints(Modifier.padding(horizontal = side())) { val n = if (maxWidth > 760.dp) 4 else 2; Column(Modifier.focusGroup(), verticalArrangement = Arrangement.spacedBy(12.dp)) { l.chunked(n).forEach { r -> Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) { r.forEach { (q, to) -> val sh = RoundedCornerShape(24.dp)
                 Column(Modifier.weight(1f).height(if (LocalLow.current) 104.dp else 112.dp).tap(sh, grow = 1.03f) { app.nav.go(to) }.clip(sh).background(paint.panel.part(if (paint.dark) 0.72f else 0.92f)).border(1.dp, paint.line, sh).padding(15.dp)) { Lens(q.icon, 35.dp); Spacer(Modifier.weight(1f)); T(q.title, Type.item); T(q.sub, Type.small, color = paint.soft) } } } } } } }
         (ch.state.value as? Load.Done)?.v?.shelves?.forEach { s -> item { ShelfView(s.copy(strap = s.strap ?: "CHARTS")) } }
-        when (val s = ex.state.value) { Load.Busy -> item { Ghosts() }; is Load.Failed -> item { Sorry(s.why) { ex.again() } }; is Load.Done -> items(s.v.shelves.size) { ShelfView(s.v.shelves[it]) } }
+        when (val s = ex.state.value) { Load.Busy -> item { Ghosts() }; is Load.Failed -> item { Sorry(s.why) { ex.again() } }; is Load.Done -> items(s.v.shelves.size) { ShelfView(s.v.shelves[it], tile = if (it == 0 && LocalForm.current != Form.Phone) tile() * 1.12f else tile(), poster = it == 0 && LocalForm.current != Form.Phone) } }
         (moods.state.value as? Load.Done)?.v?.moods?.forEach { (name, l) -> item { Heading(name); Spacer(Modifier.height(6.dp)); MoodGrid(l) } }
     }
 }

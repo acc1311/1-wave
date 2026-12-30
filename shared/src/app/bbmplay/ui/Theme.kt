@@ -54,7 +54,7 @@ data class Paint(
     val dark: Boolean, val ground: Color, val panel: Color, val high: Color, val text: Color, val soft: Color, val faint: Color, val line: Color, val accent: Color, val onAccent: Color, val glow: Color, val second: Color, /** True black: nothing behind the page is lit. */ val pure: Boolean = false, /** The names of singers. */ val name: Color = text,
 ) { val warm get() = Brush.linearGradient(listOf(glow, second)) }
 /** The colours the page wears now, for what lies outside of it: the title bar of the window. */
-object Chrome { var paint by mutableStateOf<Paint?>(null) }
+object Chrome { var paint by mutableStateOf<Paint?>(null); var wash by mutableStateOf<Wash?>(null) }
 val LocalPaint = compositionLocalOf<Paint> { error("no paint") }
 val paint: Paint @Composable @ReadOnlyComposable get() = LocalPaint.current
 
@@ -71,7 +71,7 @@ object Type {
     val tag = TextStyle(fontSize = 11.sp, lineHeight = 14.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.6.sp)
 }
 
-private fun hsl(c: Color): FloatArray { val mx = max(c.red, max(c.green, c.blue)); val mn = min(c.red, min(c.green, c.blue)); val l = (mx + mn) / 2; val d = mx - mn
+internal fun hsl(c: Color): FloatArray { val mx = max(c.red, max(c.green, c.blue)); val mn = min(c.red, min(c.green, c.blue)); val l = (mx + mn) / 2; val d = mx - mn
     if (d < 1e-4f) return floatArrayOf(0f, 0f, l); val s = d / (1 - abs(2 * l - 1)).coerceAtLeast(1e-4f)
     val h = when (mx) { c.red -> ((c.green - c.blue) / d).mod(6f); c.green -> (c.blue - c.red) / d + 2; else -> (c.red - c.green) / d + 4 } * 60; return floatArrayOf(h, s.coerceIn(0f, 1f), l) }
 private fun tone(h: Float, s: Float, l: Float) = Color.hsl(h.mod(360f), s.coerceIn(0f, 1f), l.coerceIn(0f, 1f))

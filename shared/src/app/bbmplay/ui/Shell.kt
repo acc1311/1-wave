@@ -266,7 +266,7 @@ private fun WideShell(app: Bbm) {
         val listeningWidth = (maxWidth * .22f).coerceIn(250.dp, 320.dp)
         val settings = app.library.data.collectAsState().value.settings
         val showListening = rail && maxWidth >= 1180.dp && side == null && q.current != null && settings.songPanel
-        Box(Modifier.fillMaxSize().hazeSource(haze)) { Aurora()
+        Box(Modifier.fillMaxSize().hazeSource(haze)) { WashGround()
             Row(Modifier.fillMaxSize().padding(start = l, end = r)) {
                 if (rail) DesktopLibrary(app, Modifier.padding(start = m, top = head + m, bottom = lift + m).fillMaxHeight(), settings.slimSidebar)
                 CompositionLocalProvider(LocalLibraryRail provides rail, LocalHead provides head + if (low) 0.dp else 8.dp, LocalFoot provides lift) { Pages(app, Modifier.weight(1f).fillMaxHeight().nestedScroll(fold)) }
@@ -345,7 +345,7 @@ private fun TvShell(app: Bbm) {
     var any by remember { mutableStateOf(true) }; LaunchedEffect(any, nav.open, nav.spot, nav.menu) { if (!any && !nav.open && !nav.spot && !nav.menu) { delay(240); if (nav.barred && nav.controls?.invoke() == true) return@LaunchedEffect; if (nav.page?.invoke() != true && nav.controls?.invoke() != true) nav.rail?.invoke() } }
     Box(Modifier.fillMaxSize().onPreviewKeyEvent { if (it.type == KeyEventType.KeyDown && it.key in listOf(Key.DirectionUp, Key.DirectionDown, Key.DirectionLeft, Key.DirectionRight, Key.DirectionCenter, Key.Enter)) { nav.waits = false; nav.leaving = false }; false }.onFocusChanged { any = it.hasFocus }
         // Under the player and the search nothing takes the remote, not even when what it was on up there has just gone.
-        .focusProperties { onEnter = { if (nav.open && q.current != null || nav.spot) cancelFocusChange() } }.focusGroup()) { Aurora(strength = 0.9f, disc = Offset(0.10f, 0.20f))
+        .focusProperties { onEnter = { if (nav.open && q.current != null || nav.spot) cancelFocusChange() } }.focusGroup()) { WashGround()
         Box(Modifier.fillMaxSize().padding(start = 107.dp).focusGroup()) { Column(Modifier.fillMaxSize()) { CompositionLocalProvider(LocalHead provides 17.dp, LocalFoot provides 10.dp, androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides Pivot) { Pages(app, Modifier.weight(1f).fillMaxWidth().ways(nav)) }
                 val t = q.current; if (t != null) { val pos = rememberPosition(1000); val dur = app.player.durationMs; val play = remember { FocusRequester() }
                     DisposableEffect(Unit) { nav.controls = { runCatching { play.requestFocus() }.getOrDefault(false) }; onDispose { nav.controls = null; nav.inBar = false } }
@@ -370,8 +370,8 @@ private fun TvShell(app: Bbm) {
         if (open) Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to p.ground, 0.20f to p.ground.copy(0.985f), 0.30f to p.ground.copy(0.86f), 0.66f to p.ground.copy(0.25f), 1f to Color.Transparent)))
         Column(Modifier.width(w).fillMaxHeight().onPreviewKeyEvent { if (it.key == Key.DirectionDown && open && foc == list.lastIndex && q.current != null && it.type == KeyEventType.KeyDown) nav.controls?.invoke() == true else if (it.key == Key.DirectionRight) { if (it.type == KeyEventType.KeyDown && nav.page?.invoke() != true) nav.controls?.invoke(); true } else false }.onFocusChanged { open = it.hasFocus; nav.railed = it.hasFocus }.focusProperties { onEnter = { runCatching { keys[now.coerceIn(0, list.lastIndex)].requestFocus() } } }.focusGroup().padding(start = 51.dp).padding(vertical = 29.dp), Arrangement.Center) { val pill = RoundedCornerShape(28.dp); Crest(if (open) Modifier.fillMaxWidth() else Modifier, 52.dp, words = open); Spacer(Modifier.weight(1f))
             Row(Modifier.fillMaxWidth().height(row).focusRequester(keys[list.size]).onFocusChanged { if (it.isFocused) foc = -1 }.tap(CircleShape, role = Role.Button) { nav.spot = true }.glass(CircleShape, navigation = true).semantics { contentDescription = "Search" }.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) { Ic(Icons.Rounded.Search, 23.dp, p.text); if (open) { Spacer(Modifier.width(15.dp)); T("Search", Type.item, color = p.text) } }; Spacer(Modifier.height(12.dp))
-            Column(Modifier.glass(pill, navigation = true).padding(5.dp).drawBehind { val h = 46.dp.toPx(); val origin = Offset(1.dp.toPx(), s.from * h); val box = Size((size.width - 2.dp.toPx()).coerceAtLeast(0f), (s.to - s.from + 1) * h); val corner = CornerRadius(23.dp.toPx()); drawRoundRect(if (open) Color(0xFFE1F0FF) else if (p.dark) Color(0x88476880) else Color(0x889EC6EA), origin, box, corner); drawRoundRect(Color.White.copy(.55f), origin, box, corner, style = Stroke(1.4.dp.toPx())) }) {
-                list.forEachIndexed { i, t -> val lit = open && foc == i; Row(Modifier.fillMaxWidth().height(46.dp).focusRequester(keys[i]).onFocusChanged { if (it.hasFocus) foc = i }.tap(CircleShape, ring = false, role = Role.Tab) { nav.waits = true; if (i == at && nav.stack.size == 1) { if (t.page == Page.Home) nav.go(Page.Home); nav.page?.invoke() } else nav.place(t.page) }.semantics { selected = i == at; contentDescription = t.name }.padding(horizontal = 11.dp), verticalAlignment = Alignment.CenterVertically) { Sign(t.page == Page.SettingsPage, i == at, 23.dp, if (lit) Color(0xFF131418) else if (i == at) p.accent else p.soft) { Ic(t.icon, 23.dp, if (lit) Color(0xFF131418) else if (i == at) p.accent else p.soft) }; if (open) { Spacer(Modifier.width(15.dp)); T(t.name, Type.item, color = if (lit) Color(0xFF131418) else if (i == at) p.text else p.soft) } } } }; Spacer(Modifier.weight(1f)) }
+            Column(Modifier.glass(pill, navigation = true).padding(5.dp).drawBehind { val h = 46.dp.toPx(); val origin = Offset(1.dp.toPx(), s.from * h); val box = Size((size.width - 2.dp.toPx()).coerceAtLeast(0f), (s.to - s.from + 1) * h); val corner = CornerRadius(23.dp.toPx()); drawRoundRect(if (open) p.text else p.accent, origin, box, corner) }) {
+                list.forEachIndexed { i, t -> val lit = open && foc == i; Row(Modifier.fillMaxWidth().height(46.dp).focusRequester(keys[i]).onFocusChanged { if (it.hasFocus) foc = i }.tap(CircleShape, ring = false, role = Role.Tab) { nav.waits = true; if (i == at && nav.stack.size == 1) { if (t.page == Page.Home) nav.go(Page.Home); nav.page?.invoke() } else nav.place(t.page) }.semantics { selected = i == at; contentDescription = t.name }.padding(horizontal = 11.dp), verticalAlignment = Alignment.CenterVertically) { Sign(t.page == Page.SettingsPage, i == at, 23.dp, if (lit) p.ground else if (i == at) (if (open) p.accent else p.onAccent) else p.text.copy(.80f)) { Ic(t.icon, 23.dp, if (lit) p.ground else if (i == at) (if (open) p.accent else p.onAccent) else p.text.copy(.80f)) }; if (open) { Spacer(Modifier.width(15.dp)); T(t.name, Type.item, color = if (lit) p.ground else if (i == at) p.accent else p.text.copy(.84f)) } } } }; Spacer(Modifier.weight(1f)) }
     }
 }
 /** No page is a dead end for the remote: past its foot lies the song, to the left always the rail and never the song below, and to the right nothing. */
@@ -452,9 +452,9 @@ private fun DesktopLibrary(app: Bbm, modifier: Modifier, slim: Boolean) {
     val round = RoundedCornerShape(12.dp)
     @Composable fun Line(name: String, icon: ImageVector, active: Boolean = false, fill: Color = Color.Transparent, soft: Boolean = false, go: () -> Unit) {
         Row(Modifier.fillMaxWidth().height(40.dp).tap(round, label = name, onClick = go).semantics { contentDescription = name; selected = active }
-            .clip(round).background(if (active) p.text.copy(.11f) else fill).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Ic(icon, 20.dp, if (active) p.accent else if (soft) p.soft else p.text.copy(.82f))
-            if (!slim) T(name, Type.item.copy(fontSize = 14.5.sp, fontWeight = if (active) FontWeight.Bold else FontWeight.Medium), Modifier.padding(start = 13.dp), if (soft) p.soft else p.text)
+            .clip(round).then(if (active) Modifier.litPill(round) else Modifier.background(fill)).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Ic(icon, 20.dp, if (active) p.onAccent else if (soft) p.soft else p.text.copy(.82f))
+            if (!slim) T(name, Type.item.copy(fontSize = 14.5.sp, fontWeight = if (active) FontWeight.Bold else FontWeight.Medium), Modifier.padding(start = 13.dp), if (active) p.onAccent else if (soft) p.soft else p.text)
         }
     }
     @Composable fun Links(l: List<Tab>) = l.forEach { x -> Line(x.name, x.icon, app.nav.current.page == x.page) { app.nav.go(x.page) } }
@@ -466,7 +466,7 @@ private fun DesktopLibrary(app: Bbm, modifier: Modifier, slim: Boolean) {
     }
     val fold = { app.library.settings { it.copy(slimSidebar = !slim) } }
     val shape = RoundedCornerShape(22.dp)
-    Column(modifier.width(width).clip(shape).background(p.panel.part(if (p.dark) .55f else .62f)).border(1.dp, p.line, shape).padding(12.dp)) {
+    Column(modifier.width(width).clip(shape).background(if (p.dark) Color.White.copy(if (p.pure) .07f else .045f) else Color.White.copy(.42f)).border(1.dp, p.line, shape).padding(12.dp)) {
         if (slim) RoundB(Icons.Rounded.PanelLeft, "Wide sidebar", 44.dp, 20.dp, p.soft, onClick = fold)
         else Row(Modifier.fillMaxWidth().height(44.dp).padding(start = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             Logo(30.dp)
@@ -488,7 +488,7 @@ private fun DesktopLibrary(app: Bbm, modifier: Modifier, slim: Boolean) {
                 val title = titles.getValue(list.id)
                 Row(Modifier.fillMaxWidth().tap(round, label = title, hold = { menu(Menu.Name(list)) }) { app.nav.go(page) }
                     .semantics { contentDescription = title; selected = page == app.nav.current.page }
-                    .clip(round).background(if (page == app.nav.current.page) p.text.copy(.11f) else Color.Transparent)
+                    .clip(round).background(if (page == app.nav.current.page) p.text.copy(.14f) else Color.Transparent)
                     .padding(horizontal = 4.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
                     Cover(list, 36.dp)
                     if (!slim) Column(Modifier.weight(1f).padding(start = 11.dp)) {
@@ -503,19 +503,28 @@ private fun DesktopLibrary(app: Bbm, modifier: Modifier, slim: Boolean) {
     }
 }
 
+/** Pushed to the right with a finger, the mouse or two fingers on a trackpad, it goes; let go too early, it comes back. */
+@Composable private fun Modifier.awayRight(gone: () -> Unit): Modifier { val scope = rememberCoroutineScope(); val x = remember { Animatable(0f) }; val end by rememberUpdatedState(gone); val wide = remember { floatArrayOf(1f) }; val wait = remember { arrayOfNulls<Job>(1) }; val still = LocalStill.current
+    suspend fun let(speed: Float) { if (x.value > wide[0] * 0.28f || speed > 900f && x.value > 12f) { if (still) x.snapTo(wide[0] * 1.2f) else x.animateTo(wide[0] * 1.2f, tween(170)); end() } else x.animateTo(0f, spring(0.9f, 500f)) }
+    return onSizeChanged { wide[0] = it.width.toFloat().coerceAtLeast(1f) }.graphicsLayer { translationX = x.value; alpha = 1f - 0.7f * (x.value / wide[0]).coerceIn(0f, 1f) }
+        .draggable(rememberDraggableState { d -> scope.launch { x.snapTo((x.value + d).coerceAtLeast(0f)) } }, androidx.compose.foundation.gestures.Orientation.Horizontal, onDragStopped = { v -> let(v) })
+        .pointerInput(Unit) { awaitPointerEventScope { while (true) { val e = awaitPointerEvent(PointerEventPass.Initial); if (e.type != PointerEventType.Scroll) continue; val d = e.changes.first().scrollDelta; if (abs(d.x) <= abs(d.y)) continue; e.changes.forEach { it.consume() }
+            // A trackpad says how far, but not when the fingers are lifted: a short pause stands for that.
+            wait[0]?.cancel(); wait[0] = scope.launch { x.snapTo((x.value - d.x * 24.dp.toPx()).coerceAtLeast(0f)); if (x.value > wide[0] * 0.45f) let(0f) else { delay(160); let(0f) } } } } } }
+
 /** The song and what comes next, when it is asked for. Its keys are those of the bar below, and are not repeated here. */
 @Composable private fun ListeningPane(app: Bbm, modifier: Modifier) {
     val q by app.player.queue.collectAsState()
     val t = q.current ?: return
     val p = paint
-    LazyColumn(modifier.clip(RoundedCornerShape(22.dp)).background(p.panel.part(if (p.dark) .55f else .62f)).border(1.dp, p.line, RoundedCornerShape(22.dp)), contentPadding = PaddingValues(16.dp)) {
+    LazyColumn(modifier.awayRight { app.library.settings { it.copy(songPanel = false) } }.clip(RoundedCornerShape(22.dp)).background(p.panel.part(if (p.dark) .55f else .62f)).border(1.dp, p.line, RoundedCornerShape(22.dp)), contentPadding = PaddingValues(16.dp)) {
         item {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 T("Now playing", Type.head, Modifier.weight(1f))
                 RoundB(Icons.Rounded.Close, "Close the Now playing panel", 38.dp, 19.dp, p.soft) { app.library.settings { it.copy(songPanel = false) } }
             }
             val shape = RoundedCornerShape(23.dp)
-            Art(t.art, Modifier.fillMaxWidth().aspectRatio(1f).shadow(9.dp, shape).seekSurface(t, "Open the player") { app.nav.show() }, shape, 580)
+            Art(t.art, Modifier.fillMaxWidth().aspectRatio(1f).shadow(9.dp, shape).tap(shape, sink = 0.99f, label = "Open the player") { app.nav.show() }, shape, 580)
             T(t.title, Type.head, Modifier.padding(top = 14.dp), lines = 2)
             T(t.artist, Type.small, color = p.soft)
             Row(Modifier.fillMaxWidth().padding(top = 16.dp), verticalAlignment = Alignment.CenterVertically) {

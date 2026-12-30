@@ -38,7 +38,7 @@ import app.bbmplay.ui.Chrome
 @Composable internal fun TitleRow(title: String, dark: Boolean, active: Boolean, large: Boolean, minimise: () -> Unit, resize: () -> Unit, close: () -> Unit, middle: @Composable (@Composable () -> Unit) -> Unit) {
     val page = Chrome.paint; val ground = page?.ground ?: if (dark) Color(0xFF0D0E11) else Color(0xFFEBEFF1); val ink = page?.text ?: if (dark) Color(0xFFF5F5F7) else Color(0xFF14161A)
     val word by animateFloatAsState(if (active) 0.86f else 0.45f, tween(160), label = "title")
-    Row(Modifier.fillMaxWidth().height(40.dp).background(ground), verticalAlignment = Alignment.CenterVertically) { Spacer(Modifier.width(Keys))
+    Row(Modifier.fillMaxWidth().height(40.dp).then(Chrome.wash?.takeIf { it.ground == ground }?.let { w -> Modifier.background(remember(w) { w.rim() }) } ?: Modifier.background(ground)), verticalAlignment = Alignment.CenterVertically) { Spacer(Modifier.width(Keys))
         Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.Center) { middle { BasicText(title, style = TextStyle(color = ink.copy(word), fontSize = 13.sp, fontWeight = FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis) } }
         WindowKeys(ground, ink, active, large, minimise, resize, close) } }
 
