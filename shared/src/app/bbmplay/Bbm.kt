@@ -342,6 +342,8 @@ class Nav {
     class Entry(val page: Page, val found: Boolean = false) { val key = "${page::class.simpleName}-${System.nanoTime()}" }
     private val stacks = Tabs.associateWith { mutableStateListOf(Entry(it)) }
     var tab by mutableStateOf<Page>(Page.Home); private set
+    /** In a window: where Up and Down begin on a page as long as nothing on it has the keys. */
+    var begin: (() -> Boolean)? = null
     /** What the keys of a keyboard do everywhere in the app. */
     var keys: ((androidx.compose.ui.input.key.KeyEvent) -> Boolean)? = null
     var forward by mutableStateOf(true); private set

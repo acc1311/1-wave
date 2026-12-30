@@ -119,8 +119,8 @@ private fun shortcut(app: Bbm, form: Form, e: KeyEvent): Boolean {
         Key.Escape, Key.Back -> return app.nav.back(); Key.Search -> { app.nav.barred = app.nav.inBar; app.nav.open = false; app.nav.spot = true }; Key.MediaStop -> app.player.pause()
         Key.DirectionRight -> if (cmd) app.player.next() else return false
         Key.DirectionLeft -> if (cmd) app.player.previous() else if (e.isAltPressed) app.nav.back() else return false
-        Key.DirectionUp -> if (cmd) app.player.volume((app.library.data.value.settings.volume + 0.05f).coerceAtMost(1f)) else return false
-        Key.DirectionDown -> if (cmd) app.player.volume((app.library.data.value.settings.volume - 0.05f).coerceAtLeast(0f)) else return false
+        Key.DirectionUp -> if (cmd) app.player.volume((app.library.data.value.settings.volume + 0.05f).coerceAtMost(1f)) else return !app.nav.open && !app.nav.spot && app.nav.begin?.invoke() == true
+        Key.DirectionDown -> if (cmd) app.player.volume((app.library.data.value.settings.volume - 0.05f).coerceAtLeast(0f)) else return !app.nav.open && !app.nav.spot && app.nav.begin?.invoke() == true
         Key.F, Key.K -> if (cmd) { app.nav.open = false; app.nav.spot = !app.nav.spot } else return false
         Key.L, Key.U -> if (cmd && !e.isAltPressed && !e.isShiftPressed && app.player.queue.value.current != null) {
             app.nav.show(if (e.key == Key.L) "lyrics" else "queue")
