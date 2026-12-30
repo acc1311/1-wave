@@ -55,11 +55,9 @@ fun Glider(count: Int, chosen: Int, modifier: Modifier = Modifier, vertical: Boo
                 drawPath(path, Brush.verticalGradient(listOf(Color.White.copy((if (tv) 0.9f else 0.30f) * g), Color.White.copy((if (tv) 0.7f else 0.06f) * g)), q.top, q.bottom), style = Stroke((if (tv) 2 else 1).dp.toPx())) }
             if (glass && shown.value > 0.01f) { val e = 2.dp.toPx() * lift.value; val q = d.pane(s.from, s.to).inflate(e); val k = CornerRadius(r.x + e); val x = shown.value; val w = 0.8.dp.toPx(); val rim = Rect(q.left + w / 2, q.top + w / 2, q.right - w / 2, q.bottom - w / 2)
                 val b = shade?.value ?: if (p.dark) 0f else 1f
-                // On milky glass over a stage, where nothing turns black, the capsule is thinner and has a brighter edge.
-                val stage = shade == null && p.dark
-                drawRoundRect(if (stage) Brush.verticalGradient(listOf(Color.White.copy(0.11f), Color.White.copy(0.13f)), q.top, q.bottom) else SolidColor(lerp(Color.White.copy(0.175f), Color.Black.copy(0.105f), b)), q.topLeft, q.size, k, alpha = x)
+                drawRoundRect(lerp(Color.White.copy(0.175f), Color.Black.copy(0.105f), b), q.topLeft, q.size, k, alpha = x)
                 drawRoundRect(Brush.radialGradient(listOf(Color.White.copy(0.03f + 0.06f * lift.value), Color.Transparent), q.center, q.width * 0.6f), q.topLeft, q.size, k, alpha = x)
-                drawRoundRect(Brush.verticalGradient(if (stage) listOf(Color.White.copy(0.42f), Color.White.copy(0.14f), Color.White.copy(0.28f)) else listOf(Color.White.copy(0.24f + 0.40f * b), Color.White.copy(0.08f + 0.12f * b), Color.White.copy(0.16f + 0.54f * b)), q.top, q.bottom), rim.topLeft, rim.size, k, alpha = x, style = Stroke(w)) }
+                drawRoundRect(Brush.verticalGradient(listOf(Color.White.copy(0.24f + 0.40f * b), Color.White.copy(0.08f + 0.12f * b), Color.White.copy(0.16f + 0.54f * b)), q.top, q.bottom), rim.topLeft, rim.size, k, alpha = x, style = Stroke(w)) }
             else if (shown.value > 0.01f) { val e = 2.5.dp.toPx() * lift.value; val q = d.pane(s.from, s.to).inflate(e); val k = CornerRadius(r.x + e); val x = shown.value; for (i in 3 downTo 1) { val o = i * 0.6.dp.toPx(); drawRoundRect(Color.Black.copy(0.035f * x), Offset(q.left - o, q.top - o + 1.4.dp.toPx()), Size(q.width + 2 * o, q.height + 2 * o), CornerRadius(k.x + o)) }
                 drawRoundRect(selection, q.topLeft, q.size, k, alpha = x)
             drawRoundRect(p.line, q.topLeft, q.size, k, alpha = x, style = Stroke(1.dp.toPx())) } }
