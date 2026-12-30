@@ -72,11 +72,31 @@ class PanelShots {
 
     private fun sizes(n: String) { ready(); app.library.settings { it.copy(appFont = AppFont.Poppins) }; app.library.sound { it.copy(speed = 1.25f) }
         ui { app.player.play(listOf(song(1, "Qismat"), song(2)), 0, "A playlist with quite a long name for this place"); app.nav.open = true }; pass(1000); snap("now-$n")
-        rule.onAllNodesWithContentDescription("Volume and controls").onFirst().let { x -> if (x.fetchSemanticsNodeOrNull() != null) x.performClick() else rule.onAllNodesWithContentDescription("Controls").onLast().performClick() }; pass(900); snap("controls-$n"); rule.onNodeWithText("Volume").assertIsDisplayed()
+        rule.onAllNodesWithContentDescription("Volume and controls").onFirst().let { x -> if (x.fetchSemanticsNodeOrNull() != null) x.performClick() }; pass(900); snap("controls-$n"); rule.onNodeWithText("Volume").assertIsDisplayed()
         rule.onNodeWithText("Reset").performScrollTo().assertIsDisplayed()
         ui { app.library.settings { it.copy(look = Look.Light) }; rule.activity.onBackPressedDispatcher.onBackPressed(); app.nav.open = false; app.nav.go(Page.Rotation) }; snap("numbers-$n"); app.library.sound { it.copy(speed = 1f) } }
     private fun SemanticsNodeInteraction.fetchSemanticsNodeOrNull() = runCatching { fetchSemanticsNode() }.getOrNull()
     @Test @Config(qualifiers = "w360dp-h640dp-xhdpi") fun aSmallPhone() = sizes("small")
     @Test @Config(qualifiers = "w411dp-h891dp-xhdpi", fontScale = 1.3f) fun largeLetters() = sizes("large")
     @Test @Config(qualifiers = "w1280dp-h800dp-land-mdpi") fun aTablet() = sizes("tablet")
+
+    /** Every key of the player lies in the lower part, whole, large enough and clear of the others, on phones of every shape. */
+    private fun shape(n: String, fold: Fold? = null, from: Float = 0.5f, panels: Boolean = true, low: Boolean = false) { ready(); val dm = rule.activity.resources.displayMetrics
+        ui { app.library.like(song(3)); app.fold = fold?.let { Fold(it.level, (it.from * dm.density).toInt(), (it.to * dm.density).toInt()) }; app.player.play((1..12).map { song(it, if (it == 1) "Qismat" else "Song $it") }, 0, "Road trip"); app.nav.open = true; app.nav.side = "cover" }; pass(1200)
+        fun check(where: String) { snap("$n-$where"); val root = rule.onRoot().fetchSemanticsNode().boundsInRoot
+            val keys = listOf(listOf("Close the player"), listOf("More"), listOf("Like"), listOf("Volume and controls"), listOf("Previous"), listOf("Play", "Pause"), listOf("Next"), listOf("Lyrics", "Hide the lyrics"), listOf("Up next", "Hide the queue")).map { names ->
+                val b = names.flatMap { x -> rule.onAllNodesWithContentDescription(x).fetchSemanticsNodes() }.map { it.boundsInRoot }.filter { it.top > root.height * if (low && names[0] in listOf("Previous", "Play", "Next") && where != "cover") 0f else from }.lastOrNull()
+                assertNotNull("$n $where: ${names[0]} is not at the foot", b); assertTrue("$n $where: ${names[0]} $b is cut off", b!!.left >= 0 && b.right <= root.right && b.bottom <= root.bottom && minOf(b.height, b.width) >= 37 * dm.density); names[0] to b }
+            for ((i, a) in keys.withIndex()) for (b in keys.drop(i + 1)) assertTrue("$n $where: ${a.first} lies over ${b.first}", a.second.intersect(b.second).let { it.width < 2 || it.height < 2 }) }
+        check("cover"); if (panels) for (x in listOf("lyrics", "queue")) { ui { app.nav.side = x }; pass(500); check(x) }; ui { app.fold = null; app.nav.side = "cover" } }
+    @Test fun anOrdinaryPhone() = shape("phone", from = 0.6f)
+    @Test @Config(qualifiers = "w360dp-h374dp-xhdpi") fun flipOutside() = shape("flip-out", from = 0.4f)
+    @Test @Config(qualifiers = "w412dp-h300dp-land-xhdpi") fun flipOutsideWide() = shape("flip-wide", from = 0.3f, low = true)
+    @Test @Config(qualifiers = "w411dp-h960dp-xhdpi") fun flipStanding() = shape("flip-half", Fold(true, 470, 490))
+    @Test @Config(qualifiers = "w440dp-h610dp-xhdpi") fun passport() = shape("passport", from = 0.55f)
+    @Test @Config(qualifiers = "w480dp-h540dp-xhdpi") fun passportShort() = shape("passport-short")
+    @Test @Config(qualifiers = "w750dp-h830dp-hdpi") fun foldOpen() = shape("fold-open", from = 0.6f)
+    @Test @Config(qualifiers = "w750dp-h830dp-hdpi") fun foldLikeABook() = shape("fold-book", Fold(false, 367, 383), 0.6f)
+    @Test @Config(qualifiers = "w830dp-h750dp-land-hdpi") fun foldStanding() = shape("fold-half", Fold(true, 367, 383))
+    @Test @Config(qualifiers = "w915dp-h412dp-land-xhdpi") fun onItsSide() = shape("side", from = 0.45f)
 }
