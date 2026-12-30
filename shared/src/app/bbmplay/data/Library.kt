@@ -210,6 +210,8 @@ class Library(private val dir: File, private val scope: CoroutineScope) {
     fun loudness(id: String) = levels[id]
     fun measured(id: String, lufs: Double) { levels[id] = lufs; heardLevels = true; dirty.trySend(Unit) }
 
+    /** Whether this is the cover of a song that was heard. Looking back, singers come with one of these. */
+    fun isCover(url: String): Boolean { val base = url.substringBefore("=w").substringBefore("=s"); return history.value.any { it.p?.startsWith(base) == true } || data.value.recent.any { it.art?.startsWith(base) == true } }
     // ---- looking back
     data class Top(val name: String, val sub: String, val art: String?, val id: String?, val plays: Int, val seconds: Int)
     data class Look(val seconds: Int, val plays: Int, val songs: List<Top>, val artists: List<Top>, val hours: List<Int>, val days: Map<LocalDate, Int>, val streak: Int, val fresh: Int)

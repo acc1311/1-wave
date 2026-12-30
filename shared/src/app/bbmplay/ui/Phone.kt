@@ -143,12 +143,12 @@ internal fun heroCards(shelves: List<Shelf>, saved: List<Card>, most: Int = 6): 
         } else LazyRow(Modifier.grab(st, true), st, PaddingValues(horizontal = side()), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
             items(s.entries.size) { i -> when (val e = s.entries[i]) {
                 is Song -> VideoTile(e.track, 226.dp) { app.player.playRadio(e.track, s.title) }
-                is Tile -> { val c = e.card; val round = c.kind == Kind.Artist; val shape: Shape = if (round) CircleShape else RoundedCornerShape(24.dp)
-                    Column(Modifier.width(if (round) 116.dp else 168.dp), horizontalAlignment = if (round) Alignment.CenterHorizontally else Alignment.Start) {
+                is Tile -> if (e.card.kind == Kind.Artist) FaceTile(e.card, 116.dp) else { val c = e.card; val shape = RoundedCornerShape(24.dp)
+                    Column(Modifier.width(168.dp)) {
                         Box { Art(c.art, Modifier.tap(shape, hold = { menu(Menu.ForCard(c)) }, label = c.title) { app.open(c) }.fillMaxWidth().aspectRatio(1f), shape, 544, icon(c.kind))
                             if (c.kind == Kind.Album || c.kind == Kind.Playlist) PlayDisc(c, 40.dp, Modifier.align(Alignment.BottomEnd).padding(5.dp)) }
-                        T(c.title, Type.item, Modifier.padding(top = 10.dp), lines = if (round) 1 else 2, align = if (round) TextAlign.Center else null)
-                        if (c.subtitle.isNotEmpty() && !round) T(c.subtitle.removePrefix("Album • ").removePrefix("Playlist • "), Type.small, color = paint.soft)
+                        T(c.title, Type.item, Modifier.padding(top = 10.dp), lines = 2)
+                        if (c.subtitle.isNotEmpty()) T(c.subtitle.removePrefix("Album • ").removePrefix("Playlist • "), Type.small, color = paint.soft)
                     } }
             } }
         }
