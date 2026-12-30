@@ -18,6 +18,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.asComposeRenderEffect
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontWeight
 import androidx.core.content.FileProvider
@@ -200,6 +201,10 @@ class Droid(private val c: Context) : Platform, CarOptions {
     override val country: String get() = (c.getSystemService(android.telephony.TelephonyManager::class.java)?.networkCountryIso?.uppercase()?.ifEmpty { null } ?: java.util.Locale.getDefault().country).ifEmpty { "US" }
     override val language: String get() = java.util.Locale.getDefault().language
     override val blurs = Build.VERSION.SDK_INT >= 31
+    // A phone with little memory keeps the plain blur.
+    override fun lens(): app.bbmplay.ui.GlassLens? = if (Build.VERSION.SDK_INT < 33 || c.getSystemService(android.app.ActivityManager::class.java)?.isLowRamDevice == true) null else runCatching { Bend() }.getOrNull()
+    @androidx.annotation.RequiresApi(33) private class Bend : app.bbmplay.ui.GlassLens { private val program = android.graphics.RuntimeShader(app.bbmplay.ui.Smoke.LENS)
+        override fun of(width: Float, height: Float, edge: Float, depth: Float): androidx.compose.ui.graphics.RenderEffect { program.setFloatUniform("size", width, height); program.setFloatUniform("edge", edge); program.setFloatUniform("depth", depth); return android.graphics.RenderEffect.createRuntimeShaderEffect(program, "content").asComposeRenderEffect() } }
     override val weak by lazy { BuildConfig.TV && c.getSystemService(android.app.ActivityManager::class.java)?.let { m -> m.isLowRamDevice || android.app.ActivityManager.MemoryInfo().also { m.getMemoryInfo(it) }.totalMem < 1_700_000_000L } == true }
     override val hasVoice get() = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).resolveActivity(c.packageManager) != null
     override fun interFont() = Font(R.font.inter, FontWeight.Normal)

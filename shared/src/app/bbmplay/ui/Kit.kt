@@ -90,7 +90,7 @@ val LocalKept = staticCompositionLocalOf<MutableIntState?> { null }
 val LocalAwake = compositionLocalOf { true }
 val LocalHaze = staticCompositionLocalOf<HazeState?> { null }
 /** Haze on skiko does not shrink the blur along with the picture: what is asked for there comes out wider by one over the scale. */
-private val skiko = System.getProperty("java.vm.name") != "Dalvik"
+internal val skiko = System.getProperty("java.vm.name") != "Dalvik"
 /** Frosted glass in two weights: bars, and [strong] for sheets. What lies behind melts, its colours grow a little richer, and its brightness is held where words stay readable. [lift] is the height it floats at. On a TV, and when glass is off, it is a plain pane. */
 // A cached edge reflection can also be used inside the backdrop source without sampling itself.
 fun Modifier.reflectiveRim(shape: Shape, dark: Boolean): Modifier = drawWithCache {

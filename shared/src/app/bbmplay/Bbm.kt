@@ -34,6 +34,8 @@ interface Platform {
     val hasVoice: Boolean get() = false
     /** Whether this device can blur what lies behind a pane. */
     val blurs: Boolean get() = true
+    /** The bent light at the rim of smoked glass, where the graphics chip can run a program of ours; null where it can't. */
+    fun lens(): app.bbmplay.ui.GlassLens? = null
     /** A device with little memory, such as a television with one gigabyte. */ val weak: Boolean get() = false
     /** A picture that will not change any more: the graphics chip may keep it, instead of being handed a new copy for every frame. */
     fun settled(b: androidx.compose.ui.graphics.ImageBitmap) = b
