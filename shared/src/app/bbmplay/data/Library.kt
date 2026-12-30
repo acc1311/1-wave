@@ -34,6 +34,8 @@ data class Settings(
     val carSound: String = "", val carPlay: Boolean = false, val homeSound: SoundSettings? = null, val learns: Boolean = true, val kiss: Boolean = true,
     val appFont: AppFont = AppFont.Wave,
     val dns: DnsMode = DnsMode.System,
+    /** In a large window: the song and what comes next in a column of their own, and the sidebar drawn together to its icons. */
+    val songPanel: Boolean = false, val slimSidebar: Boolean = false,
 )
 /** A sound of the user's own, under a name. */
 @Serializable data class OwnSound(val name: String, val sound: SoundSettings)

@@ -6,6 +6,7 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.*
 import app.bbmplay.data.*
+import app.bbmplay.ui.hold
 import org.junit.*
 import org.junit.Assert.*
 import org.junit.runner.RunWith
@@ -138,6 +139,27 @@ class WalkTest {
         org.robolectric.Shadows.shadowOf(rule.activity.application).declareComponentUnbindable(android.content.ComponentName(rule.activity, PlayService::class.java)); fun at() = app.player.queue.value.index
         rule.runOnUiThread { app.player.play((1..9).map { Track("id$it", "Song $it", listOf(Ref("Singer $it")), seconds = 200) }, 3) }; pass(900); assertEquals(3, at()); key(KeyEvent.KEYCODE_CHANNEL_UP); assertEquals(4, at()); key(KeyEvent.KEYCODE_CHANNEL_DOWN); assertEquals(3, at())
         rule.runOnUiThread { app.nav.show(); app.player.sleep(25) }; pass(1500); snap("tv-sleep"); key(KeyEvent.KEYCODE_CHANNEL_UP); assertEquals(4, at()); rule.runOnUiThread { app.nav.go(Page.Studio) }; pass(1500); key(KeyEvent.KEYCODE_CHANNEL_UP); assertEquals("in the studio", 4, at()) }
+
+    /** Home with music on it: the large album has the remote first, every row lies one press below the last, and the rail gives back the very tile one left. */
+    @Test @Config(qualifiers = "w960dp-h540dp-land-television-xhdpi-keyshidden-dpad") fun homeRowByRow() {
+        Assume.assumeTrue(app.platform.form == Form.Tv)
+        org.robolectric.Shadows.shadowOf(rule.activity.application).declareComponentUnbindable(android.content.ComponentName(rule.activity, PlayService::class.java)); fun on() = focused().orEmpty()
+        app.library.settings { it.copy(glass = false, navigationGlass = false, welcomed = true, updates = false) }; pass(1500)
+        val market = "${app.platform.country}:${app.platform.language}"; val albums = (1..9).map { Tile(Card(Kind.Album, "album$it", "Album $it", "Album • Singer", "file:///none$it.png")) }
+        hold("home:$market:null", Feed(listOf(Shelf("New", albums), Shelf("Lists", (1..6).map { Tile(Card(Kind.Playlist, "list$it", "List $it", "Playlist")) })))); hold("charts:$market", Feed(emptyList()))
+        // Coming back shows what is there; going Home anew would ask the network.
+        rule.runOnUiThread { app.nav.go(Page.Explore) }; pass(1500); rule.runOnUiThread { app.nav.back() }; pass(2500); assertEquals(Page.Home, app.nav.current.page)
+        rule.runOnUiThread { app.player.play((1..5).map { Track("id$it", "Song $it", listOf(Ref("Singer")), seconds = 200) }, 1) }; pass(1500); println("home: ${on()}"); snap("tv-home")
+        fun step(k: Int): String { key(k); pass(500); return on().also { println("$k: $it") } }
+        repeat(3) { if (!onStage()) key(KeyEvent.KEYCODE_DPAD_UP); pass(300) }
+        if (!onStage()) key(KeyEvent.KEYCODE_DPAD_DOWN)
+        assertTrue("the large album: ${on()}", onStage())
+        assertEquals("Album 2", step(KeyEvent.KEYCODE_DPAD_DOWN)); assertEquals("Album 3", step(KeyEvent.KEYCODE_DPAD_RIGHT))
+        key(KeyEvent.KEYCODE_DPAD_LEFT); pass(300); key(KeyEvent.KEYCODE_DPAD_LEFT); pass(500); assertTrue(app.nav.railed); assertEquals("Home", on()); assertEquals("Album 2", step(KeyEvent.KEYCODE_DPAD_RIGHT)); assertFalse(app.nav.railed)
+        val row = step(KeyEvent.KEYCODE_DPAD_DOWN); assertTrue("the shortcuts: $row", row.isNotEmpty() && !row.startsWith("Album")); snap("tv-home-row")
+        var n = 0; while (!app.nav.inBar && n++ < 14) step(KeyEvent.KEYCODE_DPAD_DOWN); assertTrue("down leads to the song at last", app.nav.inBar); step(KeyEvent.KEYCODE_DPAD_UP); assertFalse(app.nav.inBar)
+    }
+    private fun onStage() = rule.onAllNodes(isFocused()).fetchSemanticsNodes().lastOrNull()?.config?.getOrNull(androidx.compose.ui.semantics.SemanticsActions.OnClick)?.label?.startsWith("Open Album 1") == true
 
     @Test @Config(qualifiers = "w960dp-h540dp-land-television-xhdpi-keyshidden-dpad") fun theSongAtTheFoot() {
         Assume.assumeTrue(app.platform.form == Form.Tv); app.library.settings { it.copy(glass = false, navigationGlass = false, welcomed = true, updates = false) }; pass(2500)
