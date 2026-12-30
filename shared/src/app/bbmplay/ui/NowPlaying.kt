@@ -346,7 +346,7 @@ fun TitleBlock(t: Track, big: Boolean, modifier: Modifier = Modifier) {
             if (c < b) { val soft = size * 0.5f * density; clipRect(x, up, x + soft, low) { drawText(l, Brush.horizontalGradient(listOf(Color.White, Color.White.copy(0f)), x, x + soft)) } } } }) }
 
 /** What plays next. Drag the handle to change the order. */
-@Composable fun QueueView(modifier: Modifier = Modifier, pad: Dp = 20.dp, focus: FocusRequester? = null) { val app = LocalApp.current; val q by app.player.queue.collectAsState(); val st = rememberLazyListState(); val p = paint; val d by app.library.data.collectAsState()
+@Composable fun QueueView(modifier: Modifier = Modifier, pad: Dp = 20.dp, focus: FocusRequester? = null) { val app = LocalApp.current; val menu = LocalMenu.current; val q by app.player.queue.collectAsState(); val st = rememberLazyListState(); val p = paint; val d by app.library.data.collectAsState()
     var held by remember(q.tracks) { mutableIntStateOf(-1) }
     var shift by remember(q.tracks) { mutableFloatStateOf(0f) }
     var step by remember { mutableFloatStateOf(1f) }
@@ -359,12 +359,7 @@ fun TitleBlock(t: Track, big: Boolean, modifier: Modifier = Modifier) {
                 var gone by remember { mutableStateOf<List<Track>>(emptyList()) }; LaunchedEffect(gone) { if (gone.isNotEmpty()) { delay(9000); gone = emptyList() } }
                 if (gone.isNotEmpty()) RoundB(Icons.AutoMirrored.Rounded.Undo, "Bring the songs back", 40.dp) { app.player.bring(gone); gone = emptyList() } else if (q.upNext.isNotEmpty()) RoundB(Icons.Rounded.DeleteSweep, "Clear up next", 40.dp) { gone = app.player.clearUpNext(); app.say("Up next is empty. The arrow brings it back") }
                 RoundB(Icons.AutoMirrored.Rounded.PlaylistAdd, "Save as playlist", 40.dp) { val name = if (q.from.isBlank() || q.from.equals("Search", true)) (q.current?.title ?: "Saved") + " mix" else q.from
-                    val existing = app.library.data.value.playlists.firstOrNull { list ->
-                        (list.name == name || list.name.equals("Search", true)) &&
-                            list.tracks.size == q.tracks.size && list.tracks.indices.all { list.tracks[it].id == q.tracks[it].id }
-                    }
-                    if (existing == null) { app.library.create(name, q.tracks); app.say("Saved " + name) }
-                    else app.say("This queue is already saved") } } }
+                    saveQueue(app, name, q.tracks, menu) } } }
         Rows(Modifier.fillMaxSize().focusGroup(), st, PaddingValues(top = if (LocalForm.current == Form.Tv) 8.dp else 0.dp, bottom = 40.dp)) { items(q.tracks.size, key = { "$it-${q.tracks[it].id}" }) { i -> val t = q.tracks[i]; val lift = held == i
             val gap by animateFloatAsState(when {
                 held < 0 || LocalStill.current -> 0f

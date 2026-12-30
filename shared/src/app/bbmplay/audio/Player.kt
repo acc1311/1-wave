@@ -59,6 +59,15 @@ data class QueueState(val tracks: List<Track> = emptyList(), val index: Int = -1
 }
 data class PlayState(val playing: Boolean = false, val waiting: Boolean = false, val error: String? = null, val stream: Stream? = null, val sleepAt: Long? = null, val sleepAfterSong: Boolean = false)
 
+const val QUEUED = "Queued songs"
+/** Whether what plays is this very list of queued songs. A playing song that was taken off the list may still be in between. */
+fun QueueState.playsQueued(songs: List<Track>): Boolean {
+    if (from != QUEUED || shuffled || index !in tracks.indices) return false
+    val extra = tracks.size - songs.size
+    if (extra !in 0..1) return false
+    return songs.indices.all { songs[it].id == tracks[if (extra == 1 && it >= index) it + 1 else it].id }
+}
+
 /** The queue, and what happens when. The same on every platform. */
 class Player(private val engine: Engine, private val scope: CoroutineScope, private val library: Library, private val streams: suspend (Track, Boolean) -> Stream) : Engine.Listener {
     private val _queue = MutableStateFlow(QueueState()); val queue: StateFlow<QueueState> = _queue
@@ -86,7 +95,11 @@ class Player(private val engine: Engine, private val scope: CoroutineScope, priv
         engine.listener = this
         engine.sound(library.data.value.sound); engine.volume(library.data.value.settings.volume)
         scope.launch { library.data.map { it.sound }.distinctUntilChanged().drop(1).collect { old -> engine.sound(old) } }
-        library.data.value.let { d -> if (d.queue.isNotEmpty()) { _queue.value = QueueState(d.queue, d.queueIndex.coerceIn(d.queue.indices), d.queueFrom, repeat = d.repeat, once = d.queueOnce); order = d.queue; resting = d.queuePosition; rest = true } }
+        library.data.value.let { d -> if (d.queue.isNotEmpty()) { 
+            // Only a part of a long queue is kept; the user's own list is there in full.
+            val from = if (d.queueFrom == QUEUED && d.queueOnce && d.queuedSongs.size > d.queue.size) java.util.Collections.indexOfSubList(d.queuedSongs.map { it.id }, d.queue.map { it.id }) else -1
+            val list = if (from >= 0) d.queuedSongs else d.queue
+            _queue.value = QueueState(list, (from.coerceAtLeast(0) + d.queueIndex).coerceIn(list.indices), d.queueFrom, repeat = d.repeat, once = d.queueOnce); order = list; resting = d.queuePosition; rest = true } }
         // Counts what is really heard, and looks ahead.
         scope.launch { var n = 0; while (isActive) { delay(1000)
             // A short underrun may end between engine notifications. Reconcile the
@@ -182,12 +195,24 @@ class Player(private val engine: Engine, private val scope: CoroutineScope, priv
     fun add(t: List<Track>) {
         if (t.isEmpty()) return
         library.editQueued { it + t }
-        if (_queue.value.current == null) play(t, from = "Queued songs", once = true)
+        if (_queue.value.current == null) play(t, from = QUEUED, once = true)
         else insert(t, _queue.value.tracks.size)
     }
     fun playQueued(at: Int = 0) {
         val songs = library.data.value.queuedSongs
-        if (at in songs.indices) play(songs, at, "Queued songs", once = true)
+        if (at in songs.indices) play(songs, at, QUEUED, once = true)
+    }
+    /** Rebuilds the queued songs from their old places: [places] says which old one stands where, and what is missing goes. When this list is what plays, the change is heard at once, and the song that plays goes on. */
+    fun arrangeQueued(places: List<Int>) {
+        val old = library.data.value.queuedSongs; if (places.any { it !in old.indices }) return
+        val q = _queue.value; val live = q.playsQueued(old)
+        library.editQueued { l -> places.mapNotNull { l.getOrNull(it) } }
+        val now = q.current
+        if (!live || now == null) return
+        val whole = q.tracks.size == old.size; val had = if (whole) q.tracks else q.tracks.filterIndexed { i, _ -> i != q.index }
+        val l = places.mapTo(ArrayList()) { had[it] }; var at = if (whole) places.indexOf(q.index) else -1
+        if (at < 0) { at = places.count { it < q.index }; l.add(at, now) }
+        _queue.value = q.copy(tracks = l, index = at); order = l; again(); remember()
     }
     private fun insert(t: List<Track>, at: Int) {
         if (_queue.value.index < 0) return play(t)
