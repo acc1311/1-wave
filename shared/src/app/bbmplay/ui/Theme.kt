@@ -127,13 +127,9 @@ fun calm(c: Color, most: Float = 0.20f): Color { var x = c; repeat(24) { if (x.l
 
 @Composable
 internal fun appTypeface(app: Bbm, family: AppFont): FontFamily = remember(app, family) {
-    when (family) {
-        AppFont.Wave -> FontFamily(listOf(400, 500, 600, 700, 800).map { app.platform.font(FontWeight(it)) })
-        AppFont.Inter -> FontFamily(app.platform.interFont())
-        AppFont.Sans -> FontFamily.SansSerif
-        AppFont.Serif -> FontFamily.Serif
-        AppFont.Mono -> FontFamily.Monospace
-    }
+    // Bundled in five real weights. Android's own names for serif and monospace are redirected to the system font by several makers.
+    if (family == AppFont.Sans) FontFamily.SansSerif
+    else FontFamily(listOf(400, 500, 600, 700, 800).map { app.platform.face(family, FontWeight(it)) })
 }
 
 @Composable

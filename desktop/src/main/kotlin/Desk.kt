@@ -2,7 +2,7 @@ package app.bbmplay
 
 import androidx.compose.ui.graphics.asSkiaBitmap
 import androidx.compose.ui.text.platform.Font
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.font.*
 import app.bbmplay.audio.*
 import app.bbmplay.data.*
 import kotlinx.coroutines.*
@@ -34,7 +34,8 @@ class Desk(override val dir: File = home(), override val cache: File = cacheHome
     override val country: String get() = java.util.Locale.getDefault().country.ifEmpty { "US" }
     override val language: String get() = java.util.Locale.getDefault().language.ifEmpty { "en" }
     var window: Frame? = null
-    override fun interFont() = Font("font/inter.ttf", FontWeight.Normal)
+    override fun face(family: app.bbmplay.data.AppFont, weight: FontWeight) = family.file?.let { Font("font/${it}_${weight.weight}.ttf", weight) }
+        ?: Font("font/inter.ttf", weight, variationSettings = FontVariation.Settings(FontVariation.weight(weight.weight)))
     override fun font(weight: FontWeight) = Font("font/figtree_${weight.weight}.ttf", weight)
     override fun engine(cache: SongCache, key: (Track) -> String): Engine = FfmpegEngine(ffmpeg, cache, key)
     override fun open(url: String) { runCatching { if (windows) ProcessBuilder("rundll32", "url.dll,FileProtocolHandler", url).start() else ProcessBuilder("xdg-open", url).start() } }

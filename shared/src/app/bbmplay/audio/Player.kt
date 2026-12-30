@@ -151,6 +151,9 @@ class Player(private val engine: Engine, private val scope: CoroutineScope, priv
     fun previous() { if (positionMs > 4000 && _queue.value.current?.live != true || _queue.value.index <= 0) { seek(0); resume() } else jump(_queue.value.index - 1) }
     fun jump(i: Int, byHand: Boolean = true) { if (i !in _queue.value.tracks.indices) return; leave(); _queue.update { it.copy(index = i) }; retried = null; start(0) }
     fun volume(v: Float) { engine.volume(v); library.settings { it.copy(volume = v) } }
+    private var before = 0f
+    /** Silence, and with the next touch as loud as before. What was silent from the start comes back quietly. */
+    fun mute() { val v = library.data.value.settings.volume; if (v > 0f) { before = v; volume(0f) } else volume(if (before > 0f) before else 0.3f) }
     fun stop() { generation++; leave(); pause(); coming = null; engine.load(null, 0, false); _queue.value = QueueState(repeat = _queue.value.repeat); _state.value = PlayState(); rest = false; remember() }
 
     /** The app was closed on a television: the sound and its decoder go, the song and its place stay. Nothing on its way may still begin to play. */

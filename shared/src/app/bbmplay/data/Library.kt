@@ -11,8 +11,13 @@ import java.time.*
 
 @Serializable data class Playlist(val id: String, val name: String, val tracks: List<Track> = emptyList(), val made: Long = 0, val about: String = "")
 @Serializable enum class Look { System, Dark, Black, Light }
-@Serializable enum class AppFont(val label: String) {
-    Wave("1-wave (Figtree)"), Inter("Inter"), Sans("System sans"), Serif("Serif"), Mono("Monospace")
+/** [file] begins the names of the five weights that travel with the app; without one the device's own font is used. The names are kept in the library file. */
+@Serializable enum class AppFont(val label: String, val about: String, val file: String? = null) {
+    Wave("Figtree", "1-wave's own", "figtree"), Jakarta("Plus Jakarta Sans", "Modern and open", "plusjakartasans"),
+    Manrope("Manrope", "Clean and even", "manrope"), DmSans("DM Sans", "Soft and round", "dmsans"),
+    Outfit("Outfit", "Bold shapes", "outfit"), Poppins("Poppins", "Hindi letters too", "poppins"),
+    Inter("Inter", "Made for screens"), Serif("Literata", "Serif, like a book", "literata"),
+    Mono("JetBrains Mono", "Every letter as wide", "jetbrainsmono"), Sans("Device font", "As in your settings")
 }
 @Serializable enum class Stage { Cover, Vinyl, Orbit }
 @Serializable enum class Quality(val label: String) { Best("Best"), Balanced("Balanced"), Saver("Data saver") }
@@ -168,7 +173,9 @@ class Library(private val dir: File, private val scope: CoroutineScope) {
         for (p in l) { val z = Instant.ofEpochMilli(p.t).atZone(zone); hours[z.hour] += p.s; days.merge(z.toLocalDate(), p.s, Int::plus) }
         val songs = l.groupBy { it.i }.values.map { g -> Top(g[0].n, g[0].a, g.last().p, g[0].i, g.size, g.sumOf { it.s }) }.sortedByDescending { it.seconds }
         val artists = l.filter { it.a.isNotEmpty() }.groupBy { it.a }.values.map { g -> Top(g[0].a, "${g.distinctBy { it.i }.size} songs", g.last().p, g.firstNotNullOfOrNull { it.ai }, g.size, g.sumOf { it.s }) }.sortedByDescending { it.seconds }
-        var streak = 0; var d = LocalDate.now(zone); if (d !in days) d = d.minusDays(1); while (d in days) { streak++; d = d.minusDays(1) }
+        // A streak does not end where the chosen time begins.
+        val ever = all.mapTo(HashSet()) { Instant.ofEpochMilli(it.t).atZone(zone).toLocalDate() }
+        var streak = 0; var d = LocalDate.now(zone); if (d !in ever) d = d.minusDays(1); while (d in ever) { streak++; d = d.minusDays(1) }
         return Look(l.sumOf { it.s }, l.size, songs, artists, hours.toList(), days, streak, artists.count { it.name !in before })
     }
 

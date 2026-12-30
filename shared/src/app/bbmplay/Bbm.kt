@@ -38,7 +38,8 @@ interface Platform {
     /** A picture that will not change any more: the graphics chip may keep it, instead of being handed a new copy for every frame. */
     fun settled(b: androidx.compose.ui.graphics.ImageBitmap) = b
     fun font(weight: FontWeight): Font
-    fun interFont(): Font = font(FontWeight.Normal)
+    /** One weight of a font that travels with the app. */
+    fun face(family: AppFont, weight: FontWeight): Font = font(weight)
     fun engine(cache: SongCache, key: (Track) -> String): Engine
     fun metered(): Boolean = false
     fun open(url: String)

@@ -202,7 +202,19 @@ class Droid(private val c: Context) : Platform, CarOptions {
     override val blurs = Build.VERSION.SDK_INT >= 31
     override val weak by lazy { BuildConfig.TV && c.getSystemService(android.app.ActivityManager::class.java)?.let { m -> m.isLowRamDevice || android.app.ActivityManager.MemoryInfo().also { m.getMemoryInfo(it) }.totalMem < 1_700_000_000L } == true }
     override val hasVoice get() = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).resolveActivity(c.packageManager) != null
-    override fun interFont() = Font(R.font.inter, FontWeight.Normal)
+    // Named one by one: the shrinker drops what it does not see used.
+    private fun faces(weight: FontWeight, vararg ids: Int) = Font(ids[(weight.weight / 100 - 4).coerceIn(0, 4)], weight)
+    override fun face(family: app.bbmplay.data.AppFont, weight: FontWeight) = when (family) {
+        app.bbmplay.data.AppFont.Jakarta -> faces(weight, R.font.plusjakartasans_400, R.font.plusjakartasans_500, R.font.plusjakartasans_600, R.font.plusjakartasans_700, R.font.plusjakartasans_800)
+        app.bbmplay.data.AppFont.Manrope -> faces(weight, R.font.manrope_400, R.font.manrope_500, R.font.manrope_600, R.font.manrope_700, R.font.manrope_800)
+        app.bbmplay.data.AppFont.DmSans -> faces(weight, R.font.dmsans_400, R.font.dmsans_500, R.font.dmsans_600, R.font.dmsans_700, R.font.dmsans_800)
+        app.bbmplay.data.AppFont.Outfit -> faces(weight, R.font.outfit_400, R.font.outfit_500, R.font.outfit_600, R.font.outfit_700, R.font.outfit_800)
+        app.bbmplay.data.AppFont.Poppins -> faces(weight, R.font.poppins_400, R.font.poppins_500, R.font.poppins_600, R.font.poppins_700, R.font.poppins_800)
+        app.bbmplay.data.AppFont.Serif -> faces(weight, R.font.literata_400, R.font.literata_500, R.font.literata_600, R.font.literata_700, R.font.literata_800)
+        app.bbmplay.data.AppFont.Mono -> faces(weight, R.font.jetbrainsmono_400, R.font.jetbrainsmono_500, R.font.jetbrainsmono_600, R.font.jetbrainsmono_700, R.font.jetbrainsmono_800)
+        app.bbmplay.data.AppFont.Inter -> Font(R.font.inter, weight, variationSettings = androidx.compose.ui.text.font.FontVariation.Settings(androidx.compose.ui.text.font.FontVariation.weight(weight.weight)))
+        else -> font(weight)
+    }
     override fun font(weight: FontWeight) = Font(when (weight.weight) { 400 -> R.font.figtree_400; 500 -> R.font.figtree_500; 600 -> R.font.figtree_600; 700 -> R.font.figtree_700; else -> R.font.figtree_800 }, weight)
     override val exact get() = android.os.Build.VERSION.SDK_INT >= 34
     override fun engine(cache: SongCache, key: (Track) -> String): Engine = ExoEngine(c, cache, key, BuildConfig.TV, ::decoded)

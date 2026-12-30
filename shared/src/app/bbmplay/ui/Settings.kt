@@ -119,6 +119,14 @@ private class Subject(val id: String, val name: String, val icon: ImageVector, v
         Box(Modifier.size(20.dp).clip(CircleShape).background(if (on) lead else Color.Transparent).border(1.5.dp, if (on) lead else p.faint.copy(0.6f), CircleShape), contentAlignment = Alignment.Center) { if (on) Ic(Icons.Rounded.Check, 14.dp, p.onAccent) } } }
 
 /** The settings. On a phone a list of subjects, each with a page of its own; where there is room the subjects stay at the side. */
+/** A font shown in its own letters. */
+@Composable private fun FontCard(app: Bbm, family: AppFont, on: Boolean, modifier: Modifier, pick: () -> Unit) { val p = paint; val sh = RoundedCornerShape(18.dp); val face = appTypeface(app, family)
+    Column(modifier.tap(sh, sink = 0.97f, role = Role.RadioButton, label = family.label, onClick = pick).semantics { selected = on }.clip(sh).background(p.text.copy(if (on) 0.13f else 0.055f)).border(if (on) 2.dp else 1.dp, if (on) p.accent else p.line, sh).padding(horizontal = 14.dp, vertical = 12.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) { T("Aa", Type.title.copy(fontFamily = face, letterSpacing = 0.sp), Modifier.weight(1f)); if (on) Ic(Icons.Rounded.Check, 20.dp, p.accent) }
+        Spacer(Modifier.height(4.dp)); T(family.label, Type.item.copy(fontFamily = face, fontSize = 15.sp), lines = 2)
+        T(family.about, Type.small.copy(fontFamily = face, fontSize = 12.5.sp, lineHeight = 16.sp), color = p.soft, lines = 2)
+    } }
+
 @Composable
 fun SettingsView() {
     val p = paint
@@ -144,26 +152,14 @@ private fun SettingsContent() { val app = LocalApp.current; val d by app.library
                 item { Group("Theme") { Column(Modifier.padding(horizontal = 16.dp, vertical = 18.dp)) { Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) { listOf(0, 3, 1, 2).forEach { i -> LookCard(i, Looks[i], s.look.ordinal == i, Modifier.weight(1f)) { set { it.copy(look = Look.entries[i]) } } } }
                     if (s.look == Look.Black) T("Dark pixels are switched off on an AMOLED screen", Type.small, Modifier.padding(top = 12.dp).align(Alignment.CenterHorizontally), p.soft) } } }
                 item {
-                    Group("Font family", "The selected font applies immediately. Your device supplies missing characters.") {
-                        Column(Modifier.fillMaxWidth().selectableGroup()) {
-                            AppFont.entries.forEach { family ->
-                                val chosen = s.appFont == family
-                                val preview = appTypeface(app, family)
-                                Row(
-                                    Modifier.fillMaxWidth()
-                                        .tap(RoundedCornerShape(16.dp), role = Role.RadioButton, label = family.label) {
-                                            set { it.copy(appFont = family) }
-                                        }
-                                        .semantics { selected = chosen }
-                                        .heightIn(min = 56.dp)
-                                        .padding(horizontal = 18.dp, vertical = 8.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    T("Aa", Type.head.copy(fontFamily = preview), Modifier.width(50.dp), if (chosen) p.text else p.soft)
-                                    T(family.label, Type.item.copy(fontFamily = preview), Modifier.weight(1f), lines = 2)
-                                    Spacer(Modifier.width(8.dp))
-                                    if (chosen) Ic(Icons.Rounded.Check, 24.dp, p.text)
-                                }
+                    Group("Font", "Used on every page, in the player and in lyrics. Punjabi, Hindi and other letters a font lacks come from your device.") {
+                        BoxWithConstraints(Modifier.fillMaxWidth().padding(12.dp)) {
+                            val columns = if (maxWidth > 560.dp) 3 else if (LocalDensity.current.fontScale > 1.4f && maxWidth < 420.dp) 1 else 2
+                            Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                AppFont.entries.chunked(columns).forEach { row -> Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    row.forEach { family -> FontCard(app, family, s.appFont == family, Modifier.weight(1f).fillMaxHeight()) { set { it.copy(appFont = family) } } }
+                                    repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
+                                } }
                             }
                         }
                     }
