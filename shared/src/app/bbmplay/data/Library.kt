@@ -73,24 +73,48 @@ class Library(private val dir: File, private val scope: CoroutineScope) {
     private val dirty = Channel<Unit>(Channel.CONFLATED)
     /** Where the song is. It changes all the time and concerns no page, so it only joins the rest in the file. */
     @Volatile private var spot = 0L
+    /** The place in the song has a small file of its own: it changes every few seconds, the library doesn't. */
+    @Serializable private data class Spot(val song: String, val ms: Long)
+    private val spots = File(dir, "spot.json")
+    private var written: LibraryData? = null; @Volatile private var heardLevels = false
+    /** Whether the last attempt to write the library came to nothing: a full disk, a folder that is locked. */
+    private val _unsaved = MutableStateFlow(false); val unsaved: StateFlow<Boolean> = _unsaved
 
     init {
         dir.mkdirs()
-        _data = MutableStateFlow(read(file) ?: read(File(dir, "library.old")) ?: LibraryData()); spot = _data.value.queuePosition
+        _data = MutableStateFlow(read(file) ?: read(File(dir, "library.new")) ?: read(File(dir, "library.old")) ?: LibraryData()); spot = _data.value.queuePosition
+        runCatching { json.decodeFromString<Spot>(spots.readText()) }.getOrNull()?.let { s -> val d = _data.value
+            if (d.queue.getOrNull(d.queueIndex)?.id == s.song) { spot = s.ms; _data.value = d.copy(queuePosition = s.ms) } }
         Net.configureDns(_data.value.settings)
         scope.launch(Dispatchers.IO) {
-            _history.value = runCatching { plays.useLines { l -> l.mapNotNull { runCatching { json.decodeFromString<Play>(it) }.getOrNull() }.toList() } }.getOrDefault(emptyList()).takeLast(60_000)
+            val before = runCatching { plays.useLines { l -> l.mapNotNull { runCatching { json.decodeFromString<Play>(it) }.getOrNull() }.toList() } }.getOrDefault(emptyList()).takeLast(60_000)
+            _history.update { now -> if (now.isEmpty()) before else (before + now).distinctBy { it.t to it.i } }
             runCatching { levels.putAll(json.decodeFromString<Map<String, Double>>(loud.readText())) }
         }
-        scope.launch(Dispatchers.IO) { for (x in dirty) { delay(400); save() } }
+        scope.launch(Dispatchers.IO) { for (x in dirty) { delay(400); if (!save()) { delay(10_000); dirty.trySend(Unit) } } }
     }
     private fun read(f: File) = runCatching { json.decodeFromString<LibraryData>(f.readText()) }.getOrNull()
-    /** Written beside the old file and then swapped: a power cut never leaves half a library. */
-    @Synchronized fun save() { runCatching {
-        val tmp = File(dir, "library.new"); tmp.writeText(json.encodeToString(_data.value.copy(queuePosition = spot)))
-        if (file.exists()) { val old = File(dir, "library.old"); old.delete(); file.renameTo(old) }
-        tmp.renameTo(file); loud.writeText(json.encodeToString(levels.toMap()))
-    } }
+    /** Written beside the old file and then swapped: a power cut never leaves half a library. Says whether everything is on the disk. */
+    @Synchronized fun save(): Boolean {
+        val now = _data.value; val at = spot
+        val ok = runCatching {
+            if (now !== written) {
+                val tmp = File(dir, "library.new"); java.io.FileOutputStream(tmp).use { it.write(json.encodeToString(now.copy(queuePosition = at)).toByteArray()); it.fd.sync() }
+                if (file.exists()) runCatching { swap(file, File(dir, "library.old")) }
+                swap(tmp, file); written = now
+            }
+            now.queue.getOrNull(now.queueIndex)?.let { put(spots, json.encodeToString(Spot(it.id, at))) }
+            if (heardLevels) { heardLevels = false; runCatching { put(loud, json.encodeToString(levels.toMap())) }.onFailure { heardLevels = true; throw it } }
+        }.onFailure { if (!_unsaved.value) System.err.println("The library was not saved: $it") }.isSuccess
+        _unsaved.value = !ok
+        return ok
+    }
+    private fun put(f: File, text: String) { val n = File(f.path + ".new"); n.writeText(text); swap(n, f) }
+    /** Windows doesn't rename over a file that exists, and a virus scanner may hold one for a moment. */
+    private fun swap(from: File, to: File) {
+        for (i in 0..3) try { java.nio.file.Files.move(from.toPath(), to.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING); return }
+            catch (e: java.io.IOException) { if (i == 3) throw e; Thread.sleep(40L shl i) }
+    }
     private inline fun change(f: (LibraryData) -> LibraryData) { _data.update(f); dirty.trySend(Unit) }
 
     fun rememberDetails(found: List<Track>) = change { state ->
@@ -157,7 +181,7 @@ class Library(private val dir: File, private val scope: CoroutineScope) {
     fun taste() = Taste(if (data.value.settings.learns) history.value else emptyList(), data.value)
     fun clearHistory() { _history.value = emptyList(); scope.launch(Dispatchers.IO) { synchronized(plays) { plays.delete() } }; change { it.copy(recent = emptyList(), passed = emptyList()) } }
     fun loudness(id: String) = levels[id]
-    fun measured(id: String, lufs: Double) { levels[id] = lufs; dirty.trySend(Unit) }
+    fun measured(id: String, lufs: Double) { levels[id] = lufs; heardLevels = true; dirty.trySend(Unit) }
 
     // ---- looking back
     data class Top(val name: String, val sub: String, val art: String?, val id: String?, val plays: Int, val seconds: Int)

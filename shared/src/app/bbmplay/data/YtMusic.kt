@@ -1,6 +1,8 @@
 package app.bbmplay.data
 
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -9,23 +11,57 @@ import kotlinx.serialization.json.*
 
 /** YouTube Music's catalogue, read without an account. */
 object YtMusic {
-    @Volatile var language = "en"
-    @Volatile var region = "US"; set(v) { if (v != field) visit = null; field = v }
+    @Volatile var language = "en"; set(v) { if (v != field) served = null; field = v }
+    @Volatile var region = "US"; set(v) { if (v != field) { visit = null; served = null }; field = v }
+    /** Country and language YouTube Music does answer, once it has refused the listener's own. */
+    @Volatile private var served: Pair<String, String>? = null
     /** Ties the parts of one page together. It lives until the app closes and is stored nowhere. */
     @Volatile private var visit: String? = null
     private const val HOST = "https://music.youtube.com"
+    /** The same catalogue under YouTube's main address, for networks that don't reach the first. */
+    private const val SPARE = "https://www.youtube.com"
+    @Volatile private var spareUntil = System.nanoTime()
 
-    private suspend fun ask(endpoint: String, query: String = "", market: String? = null, body: JsonObjectBuilder.() -> Unit): JsonElement = Net.json(
-        "$HOST/youtubei/v1/$endpoint?prettyPrint=false$query",
-        mapOf("User-Agent" to Net.BROWSER, "Origin" to HOST, "Referer" to "$HOST/"),
-        buildJsonObject {
+    private suspend fun ask(endpoint: String, query: String = "", market: String? = null, body: JsonObjectBuilder.(String) -> Unit): JsonElement {
+        if (market != null) return send(endpoint, query, market, language, false, body)
+        val own = served ?: (region to language)
+        return understood(own, visit != null, { served = it }) { (land, tongue), known -> send(endpoint, query, land, tongue, true, body, known) }
+    }
+
+    /**
+     * YouTube Music answers 400 to countries it isn't sold in and to languages it doesn't speak, whatever is asked. Then the
+     * same is asked as from the United States, and in English; what works is kept. No list of countries has to be right for that.
+     */
+    internal suspend fun <T> understood(own: Pair<String, String>, visited: Boolean, keep: (Pair<String, String>) -> Unit, send: suspend (Pair<String, String>, Boolean) -> T): T {
+        val refused = try { return send(own, visited) } catch (e: HttpError) { if (e.code != 400) throw e; e }
+        // The token of the visit may have aged: that alone is no reason to leave the country.
+        val ways = (if (visited) listOf(own) else emptyList()) + listOf("US" to own.second, own.first to "en", "US" to "en").filter { it != own }.distinct()
+        for (w in ways) try { return send(w, false).also { if (w != own) keep(w) } } catch (e: HttpError) { if (e.code != 400) throw e }
+        throw refused
+    }
+
+    private suspend fun send(endpoint: String, query: String, land: String, tongue: String, own: Boolean, body: JsonObjectBuilder.(String) -> Unit, known: Boolean = false): JsonElement {
+        val pass = visit.takeIf { own && known }
+        val text = buildJsonObject {
             putJsonObject("context") { putJsonObject("client") {
-                put("clientName", "WEB_REMIX"); put("clientVersion", "1.20261215.01.00"); put("hl", language); put("gl", market ?: region)
-                if (market == null) visit?.let { put("visitorData", it) }
+                put("clientName", "WEB_REMIX"); put("clientVersion", "1.20261215.01.00"); put("hl", tongue); put("gl", land)
+                pass?.let { put("visitorData", it) }
             } }
-            body()
-        }.toString(), tries = if (market == null) 5 else 1,
-    ).also { r -> if (market == null && visit == null) visit = r.at("responseContext", "visitorData").str }
+            body(land)
+        }.toString()
+        val headers = mapOf("User-Agent" to Net.BROWSER, "Origin" to HOST, "Referer" to "$HOST/")
+        suspend fun at(host: String, tries: Int, seconds: Long) = Net.json("$host/youtubei/v1/$endpoint?prettyPrint=false$query", headers, text, tries, seconds)
+        val r = if (!own) at(HOST, 1, 30)
+            else if (System.nanoTime() - spareUntil < 0) at(SPARE, 3, 20)
+            else try { at(HOST, 2, 12) } catch (e: CancellationException) { throw e } catch (e: java.io.IOException) {
+                currentCoroutineContext().ensureActive()
+                if (e is HttpError && e.code in 400..499 && e.code !in listOf(403, 429)) throw e
+                // An answer that asks for patience gets patience; only silence leads to the other address.
+                if (e is HttpError) at(HOST, 3, 20) else at(SPARE, 3, 20).also { spareUntil = System.nanoTime() + 300_000_000_000L }
+            }
+        if (own && (visit == null || !known)) visit = r.at("responseContext", "visitorData").str
+        return r
+    }
     private suspend fun browse(id: String, params: String? = null) = ask("browse") { put("browseId", id); params?.let { put("params", it) } }
     private suspend fun more(endpoint: String, token: String) = ask(endpoint, "&ctoken=${Net.enc(token)}&continuation=${Net.enc(token)}") { put("continuation", token) }
 
@@ -93,7 +129,7 @@ object YtMusic {
         shelves
     }
     suspend fun explore(): Feed = feed(browse("FEmusic_explore"))
-    suspend fun charts(): Feed = feed(ask("browse") { put("browseId", "FEmusic_charts"); putJsonObject("formData") { putJsonArray("selectedValues") { add(region) } } })
+    suspend fun charts(): Feed = feed(ask("browse") { put("browseId", "FEmusic_charts"); putJsonObject("formData") { putJsonArray("selectedValues") { add(it) } } })
     suspend fun newReleases(): Feed = feed(browse("FEmusic_new_releases"))
     suspend fun moods(): Feed = feed(browse("FEmusic_moods_and_genres"))
     suspend fun page(m: More): Feed = feed(browse(m.browse, m.params))

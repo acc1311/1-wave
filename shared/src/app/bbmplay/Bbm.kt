@@ -102,7 +102,7 @@ class Bbm(val platform: Platform) {
         return serverNow
     }
     val songs = SongCache(File(platform.cache, "songs"), scope) { library.data.value.settings.cacheMb.toLong() shl 20 }
-    val streams = Streams(library, songs, platform::metered, platform::second, ::server)
+    val streams = Streams(library, songs, platform::metered, platform::second, ::server).also { songs.renew = it::renewed }
     val engine = platform.engine(songs, streams::key)
     val player = Player(engine, scope, library, streams::of)
     val downloads = Downloads(this)
@@ -258,6 +258,15 @@ class Bbm(val platform: Platform) {
     init {
         library.data.value.settings.let { YtMusic.region = it.region ?: platform.country; YtMusic.language = it.language ?: platform.language }
         scope.launch { delay(3000); downloads.resume() }
+        // The song that was playing last is looked up before anybody presses play; the first search of a session takes longest.
+        scope.launch { delay(1500); val t = player.queue.value.current; if (t?.source == Source.YouTube && !player.state.value.playing) try { streams.of(t) } catch (e: CancellationException) { throw e } catch (_: Exception) { /* Play asks again and says why. */ } }
+        scope.launch { library.unsaved.collect { if (it) say("Your library couldn't be saved. Check the free space on this device") } }
+        // Words are fetched while the song begins, and those of the next one before it does: opening them never waits for the network.
+        scope.launch { player.queue.map { q -> q.current to q.upNext.firstOrNull() }.distinctUntilChangedBy { (a, b) -> a?.id to b?.id }.collectLatest { (now, next) ->
+            if (now == null) return@collectLatest
+            player.state.first { it.playing && !it.waiting }
+            for ((t, pause) in listOf(now to 300L, next to 8000L)) { delay(pause); if (t != null && !t.live && t.source in listOf(Source.YouTube, Source.Server)) try { words(t) } catch (e: CancellationException) { throw e } catch (_: Exception) { /* The page of the words asks again. */ } }
+        } }
         scope.launch {
             yield() // Let startup restore the current download before checking for a new one.
             while (true) {
@@ -319,7 +328,8 @@ fun Bbm.continueListening() {
 /** The line being sung, for places outside the app: lock screen, notification, taskbar. Null when the song has no timed words. */
 class Verse(app: Bbm) { private val _line = MutableStateFlow<String?>(null); val line: StateFlow<String?> = _line
     init { if (app.platform.form != Form.Tv) app.scope.launch { combine(app.player.queue.map { it.current }.distinctUntilChangedBy { it?.id }, app.library.data.map { it.settings.lockLyrics }.distinctUntilChanged()) { t, on -> t.takeIf { on } }.collectLatest { t -> _line.value = null; if (t == null || t.live) return@collectLatest
-        app.player.state.first { it.playing }; val l = try { app.words(t) } catch (e: CancellationException) { throw e } catch (_: Exception) { null }?.takeIf { it.synced } ?: return@collectLatest
+        app.player.state.first { it.playing }; suspend fun timed() = try { app.words(t) } catch (e: CancellationException) { throw e } catch (_: Exception) { null }?.takeIf { it.synced }
+        val l = timed() ?: run { LyricsFinder.better.first { it == t.id }; timed() } ?: return@collectLatest
         val foreign = Latin.reads(l)
         while (true) { val at = app.player.positionMs + app.library.data.value.settings.lyricsOffset + 200; _line.value = l.lines.lastOrNull { it.start <= at }?.text.orEmpty().let { if (!foreign || app.library.data.value.settings.letters == Letters.Own) it else Latin.of(it) }; delay(if (app.player.state.value.playing) 250 else 900) } } } } }
 

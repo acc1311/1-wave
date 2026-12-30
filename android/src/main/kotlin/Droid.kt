@@ -268,10 +268,17 @@ class Droid(private val c: Context) : Platform, CarOptions {
     // ---- yt-dlp and a small FFmpeg of our own (packaging/sound.sh) travel with the app
     private val once = Mutex(); private var ready = false
     private suspend fun ready() = once.withLock { if (!ready) { withContext(Dispatchers.IO) { YoutubeDL.init(c) }; ready = true } }
+    private val renewing = Mutex()
+    /** The reader that is here is asked at once. A newer one is fetched afterwards, or right away when this one finds nothing. */
     override suspend fun second(id: String): List<Stream> { ready(); val p = c.getSharedPreferences("reader", 0)
-        if (System.currentTimeMillis() - p.getLong("at", 0) > 3 * 86_400_000L) withTimeoutOrNull(40_000) { withContext(Dispatchers.IO) { runCatching { YoutubeDL.updateYoutubeDL(c, YoutubeDL.UpdateChannel.STABLE) }.onSuccess { p.edit().putLong("at", System.currentTimeMillis()).apply() } } }
-        val run = java.util.UUID.randomUUID().toString()
-        return try { runInterruptible(Dispatchers.IO) { parseReader(YoutubeDL.execute(YoutubeDLRequest("https://www.youtube.com/watch?v=$id").addOption("--dump-single-json").addOption("--no-playlist").addOption("--no-warnings"), run, null).out) } } finally { YoutubeDL.destroyProcessById(run) } }
+        val due = System.currentTimeMillis() - p.getLong("at", 0) > 3 * 86_400_000L
+        fun renew() = (c as BbmApplication).bbm.scope.async(Dispatchers.IO) { renewing.withLock { runCatching { YoutubeDL.updateYoutubeDL(c, YoutubeDL.UpdateChannel.STABLE) }.onSuccess { p.edit().putLong("at", System.currentTimeMillis()).apply() } }; Unit }
+        val got = try { ask(id) } catch (e: CancellationException) { throw e } catch (e: Exception) { if (!due) throw e; emptyList() }
+        if (!due) return got
+        val job = renew(); if (got.isNotEmpty()) return got
+        withTimeoutOrNull(25_000) { job.await() }; return ask(id) }
+    private suspend fun ask(id: String): List<Stream> { val run = java.util.UUID.randomUUID().toString()
+        return try { renewing.withLock { runInterruptible(Dispatchers.IO) { parseReader(YoutubeDL.execute(YoutubeDLRequest("https://www.youtube.com/watch?v=$id").addOption("--dump-single-json").addOption("--no-playlist").addOption("--no-warnings").addOption("--socket-timeout", "10"), run, null).out) } } } finally { YoutubeDL.destroyProcessById(run) } }
     private fun start(a: List<String>, joined: Boolean = false): java.lang.Process { val p = ProcessBuilder(listOf(File(c.applicationInfo.nativeLibraryDir, "libffmpeg.so").path, "-nostdin") + a).redirectErrorStream(joined); p.environment()["TMPDIR"] = c.cacheDir.path; return p.start() }
     private fun ffmpeg(a: List<String>): Boolean { val x = start(a, true); x.inputStream.readBytes(); return x.waitFor() == 0 }
     // ---- where songs are kept: the music folder, cards and USB sticks by name, or any folder the user points at
