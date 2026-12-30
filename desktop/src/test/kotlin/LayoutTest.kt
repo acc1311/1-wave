@@ -29,7 +29,7 @@ class LayoutTest {
         val feed = Feed(listOf(Shelf("New albums", (0..9).map { Tile(card(it)) }), Shelf("Quick picks", (4..19).map { Song(song(it)) }), Shelf("Playlists for today", (2..9).map { Tile(card(it, Kind.Playlist)) })))
         val a = Bbm(Shots.Fake(form, File(dir, "app-${System.nanoTime()}"))); hold("home:IN:en:null", feed); hold("charts:IN:en", Feed(emptyList())); hold("explore:IN:en", feed); hold("moods:IN:en", Feed(emptyList()))
         val stars = (0..7).map { card(it, Kind.Artist) }; hold("favourites:IN:en:" + stars.joinToString { it.id + ":" + it.title }, songs.take(16))
-        a.library.settings { it.copy(welcomed = true, updates = false, favouriteArtists = stars) }; songs.take(9).forEach { a.library.like(it) }; songs.take(12).forEach { a.library.played(it) }; a.library.create("Road trip", songs.take(9)); a.library.create("Late nights", songs.drop(9).take(8)); set(a); return a }
+        a.library.settings { it.copy(welcomed = true, updates = false, favouriteArtists = stars, accent = System.getenv("ACCENT")?.toLong(16)) }; songs.take(9).forEach { a.library.like(it) }; songs.take(12).forEach { a.library.played(it) }; a.library.create("Road trip", songs.take(9)); a.library.create("Late nights", songs.drop(9).take(8)); set(a); return a }
     private suspend fun Bbm.start() { val l = (0..11).map(::song); (platform as Shots.Fake).mute.at = 62_000; player.play(l, 2, "Road trip"); delay(200); (platform as Shots.Fake).mute.load(Playable(l[2], Stream("x", "Opus", 160)), 62_000, true) }
 
     private class Scene(val sc: ImageComposeScene, val name: String) {
@@ -58,6 +58,10 @@ class LayoutTest {
     @Test fun titleBarWearsThePage() = runBlocking(Dispatchers.Main) { for (look in listOf(Look.Dark, Look.Light)) { val a = app(Form.Desk) { it.library.settings { s -> s.copy(look = look) } }; a.start(); YtMusic.region = "IN"; YtMusic.language = "en"; val den = System.getenv("DEN")?.toFloat() ?: 1f
         val s = Scene(ImageComposeScene((1300 * den).toInt(), (860 * den).toInt(), Density(den), coroutineContext = Dispatchers.Main) { androidx.compose.foundation.layout.Column { TitleRow("Neon Rivers • The Lanterns", look == Look.Dark, true, false, {}, {}, {}) { it() }; BbmApp(a, Form.Desk, still = true) } }, "bar")
         try { s.run(130); assertEquals(1, s.keys("Minimise")); assertEquals(look == Look.Dark, Chrome.paint?.dark); s.shot("window-${look.name.lowercase()}") } finally { s.sc.close(); a.scope.cancel() } } }
+    /** Whatever colour comes, words on the page stay readable, and the title bar goes on where the page begins. */
+    @Test fun colourNeverCostsReading() { val accents = listOf(0xFFC8102E, 0xFFE5A912, 0xFF2B47D9, 0xFF7430D6, 0xFF0B7F55, 0xFFFFFFFF, 0xFF000000, 0xFFFFFF00, 0xFF00FFFF).map { androidx.compose.ui.graphics.Color(it) }
+        for (dark in listOf(true, false)) for (black in listOf(false, true)) for (tv in listOf(false, true)) for (page in if (dark) listOf(null) else listOf(null, listOf(0xFFF4ECDC, 0xFF221B11, 0xFF63584A, 0xFF716554), listOf(0xFFE4ECF7, 0xFF111927, 0xFF4D596B, 0xFF5B687B))) for (a in accents) for (b in accents) { val glow = androidx.compose.ui.graphics.Color(if (dark) 0xFF49494D else 0xFFFFFFFF); val p = paintOf(dark, dark && black, tv, glow, glow, androidx.compose.ui.graphics.Color.Black, glow).let { x -> /* The cream and the bluish page as well. */ if (page == null) x else page.map { androidx.compose.ui.graphics.Color(it) }.let { (g, t, soft, faint) -> x.copy(ground = g, text = t, soft = soft, faint = faint, accent = t) } }; val w = washOf(p, a, b)
+            for (x in 0..10) for (y in 0..6) { val c = w.at(x / 10f, y / 10f); assertTrue("$dark $a $b $x $y: ${contrast(p.soft, c)}", contrast(p.text, c) > 6.5f && contrast(p.soft, c) > 4.3f && contrast(p.faint, c) > 3f) } } }
     /** The song is in the bar and nowhere else until the panel is asked for; the panel can be closed on itself, and the choice is kept. */
     @Test fun panelIsOptionalAndRemembered() = runBlocking(Dispatchers.Main) {
         val a = app(Form.Desk); a.start(); fun on() = a.library.data.value.settings.songPanel
@@ -71,6 +75,15 @@ class LayoutTest {
             press("Show the Now playing panel") }
         val s = json.encodeToString(Settings.serializer(), a.library.data.value.settings); assertTrue("kept in the library file", json.decodeFromString(Settings.serializer(), s).songPanel)
         assertFalse("off for libraries from before", json.decodeFromString(Settings.serializer(), "{}").songPanel) }
+    /** Pushed to the right it goes, by hand and by trackpad; a small push does nothing. Gone is gone, after a new start too. */
+    @Test fun panelIsPushedAway() = runBlocking(Dispatchers.Main) { val a = app(Form.Desk) { it.library.settings { s -> s.copy(songPanel = true) } }; a.start(); fun on() = a.library.data.value.settings.songPanel
+        fun anew() = Bbm(Shots.Fake(Form.Desk, a.platform.dir)).library.data.value.settings.songPanel
+        a.library.save(); assertTrue("kept open", anew())
+        scene(a, Form.Desk, 1300, 860, "panel-push") { val mouse = androidx.compose.ui.input.pointer.PointerButton.Primary; fun p(x: Float) = androidx.compose.ui.geometry.Offset(x, 300f)
+            suspend fun drag(by: Int) { sc.sendPointerEvent(androidx.compose.ui.input.pointer.PointerEventType.Move, p(1080f)); sc.sendPointerEvent(androidx.compose.ui.input.pointer.PointerEventType.Press, p(1080f), button = mouse); for (i in 1..10) { sc.sendPointerEvent(androidx.compose.ui.input.pointer.PointerEventType.Move, p(1080f + by * i / 10f)); run(2) }; run(8); sc.sendPointerEvent(androidx.compose.ui.input.pointer.PointerEventType.Release, p(1080f + by), button = mouse); run(40) }
+            drag(40); assertTrue("too short", on()); assertFalse("and it did not open the player", a.nav.open); drag(190); assertFalse("pushed away", on()); assertTrue(said("Now playing").isEmpty()); press("Show the Now playing panel"); assertTrue(on()); run()
+            repeat(8) { sc.sendPointerEvent(androidx.compose.ui.input.pointer.PointerEventType.Scroll, p(1080f), scrollDelta = androidx.compose.ui.geometry.Offset(-1f, 0f)); run(1) }; run(40); assertFalse("by trackpad", on())
+            a.library.save(); assertFalse("after a new start", anew()) } }
     /** Drawn together to its icons, the sidebar still leads everywhere. */
     @Test fun slimSidebarReachesEverything() = runBlocking(Dispatchers.Main) {
         val a = app(Form.Desk); a.start(); scene(a, Form.Desk, 1300, 860, "sidebar") { fun first() = nodes().count { it.config.getOrNull(SemanticsProperties.ContentDescription)?.contains("Amber Road") == true }

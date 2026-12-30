@@ -223,7 +223,7 @@ fun Heading(text: String, strap: String? = null, modifier: Modifier = Modifier, 
 
 /** A shelf: songs stand in stacks of four, everything else in one row. */
 @Composable
-fun ShelfView(s: Shelf, tile: Dp = tile(), more: (() -> Unit)? = null) { val app = LocalApp.current; val form = LocalForm.current
+fun ShelfView(s: Shelf, tile: Dp = tile(), poster: Boolean = false, more: (() -> Unit)? = null) { val app = LocalApp.current; val form = LocalForm.current
     val songs = remember(s.entries) { s.entries.filterIsInstance<Song>().map { it.track } }
     val st = rememberLazyListState()
     Column(Modifier.fillMaxWidth()) {
@@ -234,7 +234,7 @@ fun ShelfView(s: Shelf, tile: Dp = tile(), more: (() -> Unit)? = null) { val app
             Room { room -> val cw = if (room > 700.dp) 380.dp else room * 0.88f
                 val snap = rememberSnapFlingBehavior(st); LazyRow(Modifier.focusGroup().grab(st, true, fling = snap), st, PaddingValues(horizontal = side()), horizontalArrangement = Arrangement.spacedBy(12.dp), flingBehavior = snap) { items((songs.size + rows - 1) / rows) { c -> Grouped(Modifier.width(cw), inset = 14.dp, radius = 24.dp) { for (i in c * rows until minOf((c + 1) * rows, songs.size)) { val t = songs[i]; SongRow(t, pad = 8.dp, number = (s.entries.getOrNull(i) as? Song)?.rank) { app.player.play(songs, i, s.title) } } } } } }
         } else { val lead = remember { FocusRequester() }; LazyRow((if (form == Form.Tv) Modifier.focusRestorer(lead) else Modifier.focusGroup()).grab(st, true), st, contentPadding = PaddingValues(horizontal = side()), horizontalArrangement = Arrangement.spacedBy(if (form == Form.Tv) 20.dp else 15.dp)) {
-            /* From above, the remote lands on the first tile, and later on the one it was on last. */ items(s.entries.size) { i -> val m = if (i == 0) Modifier.focusRequester(lead) else Modifier; when (val e = s.entries[i]) { is Tile -> TileView(e.card, tile, m); is Song -> VideoTile(e.track, tile * 1.35f, m) { app.player.playRadio(e.track, s.title) } } } } }
+            /* From above, the remote lands on the first tile, and later on the one it was on last. */ items(s.entries.size) { i -> val m = if (i == 0) Modifier.focusRequester(lead) else Modifier; when (val e = s.entries[i]) { is Tile -> if (poster) PosterTile(e.card, tile, m) else TileView(e.card, tile, m); is Song -> VideoTile(e.track, tile * 1.35f, m) { app.player.playRadio(e.track, s.title) } } } } }
     }
 }
 /** With a mouse a row is leafed through by two keys beside its heading. They are there only when there is more than fits. */
