@@ -53,6 +53,19 @@ Frosted glass, soft colour that follows your music, and one calm design on every
 </tr>
 </table>
 
+### 1-wave 2.0.22 on Windows and Linux
+
+<table>
+<tr>
+<td width="50%" valign="top" align="center"><strong>Home · 2.0.22</strong><br><br><img src="docs/images/Screenshot_2026-12-30_225746.png" width="100%" alt="1-wave 2.0.22 desktop Home"></td>
+<td width="50%" valign="top" align="center"><strong>Radio · 2.0.22</strong><br><br><img src="docs/images/Screenshot_2026-12-30_225812.png" width="100%" alt="1-wave 2.0.22 desktop Radio"></td>
+</tr>
+<tr>
+<td width="50%" valign="top" align="center"><strong>Lyrics · 2.0.22</strong><br><br><img src="docs/images/Screenshot_2026-12-30_225849.png" width="100%" alt="1-wave 2.0.22 desktop Lyrics"></td>
+<td width="50%" valign="top" align="center"><strong>Lyrics panel · 2.0.22</strong><br><br><img src="docs/images/Screenshot_2026-12-30_225910.png" width="100%" alt="1-wave 2.0.22 desktop Lyrics panel"></td>
+</tr>
+</table>
+
 ## What's new in 2.0.22
 
 - **Android TV.** Lighter drawing without 3D effects, a remote that stays in the row it is in, and page tops that are no longer cut off.
