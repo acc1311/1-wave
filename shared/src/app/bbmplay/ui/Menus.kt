@@ -105,25 +105,15 @@ suspend fun openCard(app: Bbm, c: Card): app.bbmplay.data.Collection = when { c.
 /** Four covers make a playlist's picture. */
 @Composable fun Cover(pl: Playlist, size: Dp, shape: Shape = RoundedCornerShape(size * 0.14f)) { val a = remember(pl.tracks) { pl.tracks.asSequence().mapNotNull { it.art }.distinct().take(4).toList() }; if (a.size < 4) Art(a.firstOrNull(), Modifier.size(size), shape, 544, Icons.AutoMirrored.Rounded.QueueMusic) else Column(Modifier.size(size).clip(shape)) { for (r in 0..1) Row(Modifier.weight(1f)) { for (c in 0..1) Art(a[r * 2 + c], Modifier.weight(1f).fillMaxHeight(), RectangleShape, 300) } } }
 
-/** Pressed into the surface: shade under the upper edge, light caught by the lower one. */
-fun Modifier.engraved(shape: Shape): Modifier = composed { val p = paint; background(if (p.dark) Color.Black.copy(0.34f) else Color(0xFF1B2430).copy(0.085f), shape)
-    .innerShadow(shape, androidx.compose.ui.graphics.shadow.Shadow(7.dp, Color.Black, offset = DpOffset(0.dp, 3.dp), alpha = if (p.dark) 0.75f else 0.30f)).innerShadow(shape, androidx.compose.ui.graphics.shadow.Shadow(3.dp, Color.White, offset = DpOffset(0.dp, (-1.5).dp), alpha = if (p.dark) 0.13f else 0.85f))
-    .border(1.dp, Brush.verticalGradient(listOf(Color.Black.copy(if (p.dark) 0.45f else 0.10f), Color.White.copy(if (p.dark) 0.22f else 0.95f))), shape) }
-
-/** The app's sign: the logo set into a capsule that is carved into the surface, with its name where there is room. */
+/** The app's sign: the logo set into a capsule, with its name where there is room. */
 @Composable fun Crest(modifier: Modifier = Modifier, tall: Dp = 46.dp, words: Boolean = true, name: Boolean = true, end: (@Composable () -> Unit)? = null) { val inner = tall * 0.70f
-    Row(modifier.height(tall).then(if (words) Modifier else Modifier.width(tall)).engraved(CircleShape).padding(start = tall * 0.15f, end = if (words) tall * 0.24f else 0.dp), verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(inner).drawBehind { val c = Offset(size.width / 2, size.height * 0.60f); drawCircle(Brush.radialGradient(0.6f to Color.Black.copy(0.30f), 1f to Color.Transparent, center = c, radius = size.width * 0.66f), size.width * 0.66f, c) }, contentAlignment = Alignment.Center) { Logo(inner) }
+    Row(modifier.height(tall).then(if (words) Modifier else Modifier.width(tall)).raisedCard(CircleShape).padding(start = tall * 0.15f, end = if (words) tall * 0.24f else 0.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(inner), contentAlignment = Alignment.Center) { Logo(inner) }
         if (words) { Spacer(Modifier.width(tall * 0.18f)); if (name) { Column(Modifier.weight(1f, end != null)) { T("1-wave", Type.head.copy(fontSize = (tall.value * 0.35f).sp, lineHeight = (tall.value * 0.41f).sp)); Premium(Modifier.padding(top = 2.dp), (tall.value * 0.20f).coerceAtLeast(9f)) } } else Premium(size = tall.value * 0.29f); end?.invoke() } } }
 
-/** "Premium" on a small piece of glass: light along the rim, and a gleam that passes now and then. */
-@Composable fun Premium(modifier: Modifier = Modifier, size: Float = 11f) { val p = paint; val calm = LocalStill.current || LocalForm.current == Form.Tv; val x = remember { Animatable(if (calm) 0.35f else -0.6f) }
-    // One pass when it appears, and one each half minute: a glint, not a blinking light.
-    if (!calm) LaunchedEffect(Unit) { while (true) { x.snapTo(-0.6f); x.animateTo(1.6f, tween(1500, easing = FastOutSlowInEasing)); kotlinx.coroutines.delay(30_000) } }
-    val base = if (p.dark) Color.White else Color(0xFF10131A); val ink = if (p.dark) listOf(Color.White, lerp(Color.White, p.glow, 0.45f)) else listOf(Color(0xFF14161A), lerp(Color(0xFF14161A), p.glow, 0.45f))
-    Box(modifier.clip(CircleShape).drawBehind { drawRect(Brush.verticalGradient(listOf(base.copy(if (p.dark) 0.20f else 0.05f), base.copy(if (p.dark) 0.07f else 0.10f)))); if (!p.dark) drawRect(Brush.verticalGradient(listOf(Color.White.copy(0.75f), Color.White.copy(0.15f)))); val c = x.value * this.size.width; val r = this.size.width * 0.34f; drawRect(Brush.linearGradient(listOf(Color.Transparent, Color.White.copy(if (p.dark) 0.34f else 0.80f), Color.Transparent), Offset(c - r, 0f), Offset(c + r, this.size.height))) }
-        .border(0.8.dp, Brush.verticalGradient(listOf(Color.White.copy(if (p.dark) 0.55f else 0.95f), base.copy(if (p.dark) 0.12f else 0.16f))), CircleShape).padding(horizontal = (size * 0.82f).dp, vertical = (size * 0.23f).dp)) {
-        Text("Premium", style = LocalTextStyle.current.merge(Type.small).copy(fontSize = size.sp, lineHeight = (size * 1.25f).sp, fontWeight = FontWeight.Bold, letterSpacing = 0.2.sp, brush = Brush.horizontalGradient(ink)), maxLines = 1) } }
+/** "Premium" on a small plain capsule. */
+@Composable fun Premium(modifier: Modifier = Modifier, size: Float = 11f) { val p = paint
+    Box(modifier.background(p.text.copy(0.10f), CircleShape).padding(horizontal = (size * 0.82f).dp, vertical = (size * 0.23f).dp)) { T("Premium", Type.small.copy(fontSize = size.sp, lineHeight = (size * 1.25f).sp, fontWeight = FontWeight.Bold, letterSpacing = 0.2.sp)) } }
 
 /** The logo, drawn from its outline at whatever size it has, so that it is sharp on every screen. */
 @Composable fun Logo(size: Dp) { val dark = paint.dark; Spacer(Modifier.size(size).drawWithCache { val k = this.size.width / 682f

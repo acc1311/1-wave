@@ -12,7 +12,9 @@ import java.time.*
 @Serializable data class Playlist(val id: String, val name: String, val tracks: List<Track> = emptyList(), val made: Long = 0, val about: String = "", /** Brought from another service or a file. */ val imported: Boolean = false)
 /** Copies of one playlist that were put together, as they were before, so that it can be taken back. */
 @Serializable data class Combined(val into: String, val originals: List<Playlist>)
-@Serializable enum class Look { System, Dark, Black, Light }
+@Serializable enum class Look { System, Dark, Black, Light, /** Warm off-white. */ Cream, /** Bluish off-white. */ Mist;
+    /** Whether this look is dark, on a device that is dark itself or not. */
+    fun night(system: Boolean) = when (this) { System -> system; Dark, Black -> true; Light, Cream, Mist -> false } }
 /** [file] begins the names of the five weights that travel with the app; without one the device's own font is used. The names are kept in the library file. */
 @Serializable enum class AppFont(val label: String, val about: String, val file: String? = null) {
     Wave("Figtree", "1-wave's own", "figtree"), Jakarta("Plus Jakarta Sans", "Modern and open", "plusjakartasans"),

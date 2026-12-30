@@ -42,15 +42,14 @@ fun Nav.artist(a: Ref) = go(Page.ArtistPage(a.id.orEmpty(), a.name))
             Raised(a.name, style, c, Modifier.then(if (tv) Modifier else Modifier.tap(RoundedCornerShape(8.dp), sink = 0.93f, hold = a.id?.let { id -> { menu(Menu.ForCard(Card(Kind.Artist, id, a.name, "Artist", t.art))) } }, label = "All music by ${a.name}") { app.nav.artist(a) })) }
         if (after.isNotEmpty()) T(" • $after", style, color = p.soft) } }
 
-/** Letters with light on their upper edge and a shadow below. */
-@Composable fun Raised(text: String, style: TextStyle, color: Color, modifier: Modifier = Modifier) { val d = LocalDensity.current.density; val p = paint
-    Text3(text, style.copy(fontWeight = FontWeight.ExtraBold, brush = Brush.verticalGradient(if (p.dark) listOf(lerp(color, Color.White, 0.55f), color) else listOf(color, lerp(color, Color.Black, 0.25f))), shadow = Shadow(Color.Black.copy(if (p.dark) 0.50f else 0f), Offset(0f, (if (p.dark) 1.4f else 0.8f) * d), (if (p.dark) 2.2f else 1.2f) * d)), modifier) }
+/** The names of singers: plain, and a little stronger than the words around them. */
+@Composable fun Raised(text: String, style: TextStyle, color: Color, modifier: Modifier = Modifier) = Text3(text, style.copy(fontWeight = FontWeight.SemiBold, color = color), modifier)
 @Composable private fun Text3(text: String, style: TextStyle, modifier: Modifier) = androidx.compose.foundation.text.BasicText(text, modifier, style = androidx.compose.material3.LocalTextStyle.current.merge(style), maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
 
 /** The two colours of a plate, above and below: always dark under white words and light under dark ones, whatever the song or the accent brings. */
 fun plate(p: app.bbmplay.ui.Paint): Pair<Color, Color> = if (p.dark) calm(lerp(Color(0xFF2A2B31), p.glow, 0.55f), 0.13f) to calm(lerp(Color(0xFF1B1C20), p.glow, 0.34f), 0.09f) else lerp(Color.White, p.glow, 0.08f) to lerp(Color.White, p.glow, 0.24f)
 @Composable fun Plate(name: String, style: TextStyle, modifier: Modifier = Modifier, label: String = "All music by $name", onClick: () -> Unit) { val p = paint; val sh = CircleShape; val (top, low) = plate(p)
-    Row(modifier.padding(vertical = 3.dp).tap(sh, sink = 0.93f, grow = 1.03f, label = label, onClick = onClick).shadow(7.dp, sh, ambientColor = Color.Black, spotColor = Color.Black).clip(sh).background(Brush.verticalGradient(listOf(top, low))).border(1.dp, Brush.verticalGradient(listOf(Color.White.copy(if (p.dark) 0.48f else 1f), Color.Black.copy(if (p.dark) 0.28f else 0.10f))), sh).padding(start = 14.dp, end = 8.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(modifier.padding(vertical = 3.dp).tap(sh, sink = 0.93f, grow = 1.03f, label = label, onClick = onClick).clip(sh).background(lerp(top, low, 0.5f)).border(1.dp, p.line, sh).padding(start = 14.dp, end = 8.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         Raised(name, style, p.text, Modifier.weight(1f, false)); Spacer(Modifier.width(2.dp)); Ic(Icons.AutoMirrored.Rounded.KeyboardArrowRight, 17.dp, p.soft) } }
 
 private class Part(val name: String, val shelf: Shelf? = null)
