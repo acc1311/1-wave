@@ -58,6 +58,16 @@ class DroidTest {
     /** WavPack goes to FFmpeg at once; a file in disguise after Android has given up. Both are entered in the middle, and the following song waits behind. */
     @Test fun readsWhatAndroidCannot() { val w = wave("f.wav", 0, 240_000)
         for (f in listOf(turned(w, "f.wv", "wavpack"), turned(w, "odd.bin", "tta", "-f", "tta"))) { said.clear(); val l = hear(); val e = engine(); e.load(song(f, 5), 2000, true); e.next(song(wave("g.wav", 0, 48_000), 1)); assertTrue("${f.name} $said", until(25) { "ended" in said }); assertEquals(f.name, listOf("advanced", "ended"), said); println("${f.name}: ${l.size / 48000.0} s"); assertEquals(f.name, 4.0, l.size / 48000.0, 0.12); e.release() } }
+    /** Headphones pulled out while a song is still on its way: it must not begin on the loudspeaker. A closed engine listens no more. */
+    @Test fun unpluggedBeforeItSounds() { val e = engine(); val was = e.listener!!; var quiet = 0; e.listener = object : Engine.Listener by was { override fun silenced() { quiet++ } }
+        fun pull() { c.sendBroadcast(android.content.Intent(android.media.AudioManager.ACTION_AUDIO_BECOMING_NOISY)); shadowOf(Looper.getMainLooper()).idle() }
+        pull(); assertEquals(1, quiet); e.release(); pull(); assertEquals(1, quiet) }
+    /** A song from the network that has come in whole hands over like a file does. */
+    @Test fun aStreamThatHasArrivedIsFollowedWithoutAGap() { val files = listOf(wave("n1.wav", 0, 336_000), wave("n2.wav", 0, 96_000)).map { it.readBytes() }
+        val s = java.net.ServerSocket(0, 50, java.net.InetAddress.getByName("127.0.0.1")); Thread { while (true) { val k = runCatching { s.accept() }.getOrNull() ?: break; Thread { runCatching { k.use { val i = it.getInputStream().bufferedReader(); val path = i.readLine().split(' ')[1]; var r = ""; while (true) { val l = i.readLine(); if (l.isNullOrEmpty()) break; if (l.startsWith("Range", true)) r = l }
+            val b = files[path.trim('/').toInt()]; val (x, y) = Regex("(\\d+)-(\\d+)").find(r)!!.destructured; val from = x.toInt(); val to = min(y.toInt(), b.size - 1); it.getOutputStream().apply { write("HTTP/1.1 206 Part\r\nContent-Range: bytes $from-$to/${b.size}\r\nContent-Length: ${to - from + 1}\r\nConnection: close\r\n\r\n".toByteArray()); write(b, from, to - from + 1); flush() } } } }.start() } }.apply { isDaemon = true }.start()
+        fun far(n: Int, sec: Int) = "http://127.0.0.1:${s.localPort}/$n".let { Playable(Track(it, "n$n", seconds = sec, source = Source.Archive), Stream(it, "WAV")) }
+        val e = engine(); e.load(far(0, 7), 0, false); e.next(far(1, 2)); Thread.sleep(800); until(1) { false }; e.play(); assertTrue("$said", until(25) { "ended" in said }); assertEquals(listOf("advanced", "ended"), said); e.release(); s.close() }
     /** The waiting song, chosen by hand, starts from its first sample without loading again. */
     @Test fun theNextIsThereAtOnce() { val e = engine(); val b = song(wave("i.wav", 0, 96_000), 2); e.load(song(wave("h.wav", 0, 480_000), 10), 0, false); e.next(b); until(1) { false }; e.load(b, 0, true); assertTrue(e.playing); assertTrue("$said", until(20) { "ended" in said }); assertEquals(listOf("ended"), said); e.release() }
 }

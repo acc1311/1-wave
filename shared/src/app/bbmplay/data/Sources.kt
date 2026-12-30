@@ -65,10 +65,12 @@ object Radio {
     suspend fun filtered(query: String) = ask(query)
 
     private val hosts = listOf("https://de1.api.radio-browser.info", "https://de2.api.radio-browser.info", "https://fi1.api.radio-browser.info", "https://nl1.api.radio-browser.info")
+    @Volatile private var good = hosts.first()
     private suspend fun ask(q: String): List<Track> {
         var last: Exception? = null
-        for (h in hosts) try {
-            return Net.json("$h/json/stations/search?hidebroken=true&$q", tries = 1).list.mapNotNull(::station).distinctBy { it.id }
+        // The one that answered last is asked first; one that says nothing isn't waited for long.
+        for (h in listOf(good) + (hosts - good)) try {
+            return Net.json("$h/json/stations/search?hidebroken=true&$q", tries = 1, seconds = 7).also { good = h }.list.mapNotNull(::station).distinctBy { it.id }
         } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { last = e }
         throw last!!
     }

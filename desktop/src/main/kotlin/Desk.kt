@@ -99,12 +99,23 @@ class Desk(override val dir: File = home(), override val cache: File = cacheHome
     private val once = Mutex()
     override suspend fun second(id: String): List<Stream> = withContext(Dispatchers.IO) {
         val exe = once.withLock { reader() } ?: return@withContext emptyList()
-        val p = ProcessBuilder(exe.path, "--dump-single-json", "--no-playlist", "--no-warnings", "https://www.youtube.com/watch?v=$id").redirectError(ProcessBuilder.Redirect.DISCARD).start()
-        val out = try { runInterruptible { p.inputStream.bufferedReader().readText() } } finally { p.destroy() }
-        parseReader(out)
+        val p = ProcessBuilder(exe.path, "--dump-single-json", "--no-playlist", "--no-warnings", "--socket-timeout", "10", "https://www.youtube.com/watch?v=$id").redirectError(ProcessBuilder.Redirect.DISCARD).start()
+        parseReader(said(p))
     }
+    /** What a program says. A read from it can't be interrupted, so giving up ends the program, with all that it has started. */
+    internal suspend fun said(p: Process): String = withContext(Dispatchers.IO) { suspendCancellableCoroutine { c ->
+        c.invokeOnCancellation { runCatching { p.descendants().forEach { it.destroyForcibly() } }; p.destroyForcibly() }
+        c.resumeWith(runCatching { p.inputStream.bufferedReader().use { it.readText() } })
+    } }
+    private var renewing: Job? = null
+    /** The reader that is here is used at once; a newer one is fetched beside it, for the next time. */
     private fun reader(): File? {
-        val f = File(dir, "reader/" + if (windows) "yt-dlp.exe" else "yt-dlp"); if (f.exists() && System.currentTimeMillis() - f.lastModified() < 7 * 86_400_000L) return f
+        val f = File(dir, "reader/" + if (windows) "yt-dlp.exe" else "yt-dlp")
+        if (!f.exists()) return fetchReader(f)
+        if (System.currentTimeMillis() - f.lastModified() >= 7 * 86_400_000L && renewing?.isActive != true) renewing = CoroutineScope(Dispatchers.IO).launch { delay(20_000); once.withLock { fetchReader(f) } }
+        return f
+    }
+    private fun fetchReader(f: File): File? {
         val arm = System.getProperty("os.arch") in listOf("aarch64", "arm64"); val name = if (windows) (if (arm) "yt-dlp_arm64.exe" else "yt-dlp.exe") else if (arm) "yt-dlp_linux_aarch64" else "yt-dlp_linux"; val at = "https://github.com/yt-dlp/yt-dlp/releases/latest/download/"
         return runCatching {
             fun get(u: String) = Net.media.newCall(Net.request(u)).execute().use { r -> if (!r.isSuccessful) throw HttpError(r.code, u); r.body.bytes() }
