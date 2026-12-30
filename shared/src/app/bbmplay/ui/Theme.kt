@@ -52,6 +52,7 @@ val Violet = Tones(Color(0xFF1A0E2B), Color(0xFFB145FB), Color(0xFF5A4BE8), Colo
 @Immutable
 data class Paint(
     val dark: Boolean, val ground: Color, val panel: Color, val high: Color, val text: Color, val soft: Color, val faint: Color, val line: Color, val accent: Color, val onAccent: Color, val glow: Color, val second: Color, /** True black: nothing behind the page is lit. */ val pure: Boolean = false, /** The names of singers. */ val name: Color = text,
+    /** The accent at full strength, for buttons and what is chosen; [onFill] lies on it. */ val fill: Color = accent, val onFill: Color = onAccent,
 ) { val warm get() = Brush.linearGradient(listOf(glow, second)) }
 val LocalPaint = compositionLocalOf<Paint> { error("no paint") }
 val paint: Paint @Composable @ReadOnlyComposable get() = LocalPaint.current
@@ -144,11 +145,10 @@ fun BbmTheme(app: Bbm, form: Form, wide: Boolean, tones: Tones?, still: Boolean 
     // Keep the chrome neutral. Cover colours stay in the artwork and full-screen stage.
     val black = s.look == Look.Black
     val p = remember(dark, black, form, s.accent) {
-        val glow = if (dark) Color(0xFF49494D) else Color.White
-        val shade = if (dark) Color(0xFF232326) else Color(0xFFD6D6DB)
+        val glow = pageGlow(dark)
+        val shade = pageShade(dark)
         val base = paintOf(dark, black, form == Form.Tv, glow, shade, Color.Black, glow)
-        val accent = s.accent?.let { readable(Color(it), base.ground) } ?: base.text
-        base.copy(accent = accent, onAccent = if (accent.luminance() > .36f) Color.Black else Color.White, name = base.text)
+        base.copy(name = base.text).accented(s.accent)
     }
     val fonts = appTypeface(app, s.appFont)
     // The same object while the colours are the same: a new one would paint the whole window anew.
