@@ -109,14 +109,15 @@ fun Modifier.reflectiveRim(shape: Shape, dark: Boolean): Modifier = drawWithCach
 
 fun Modifier.glass(shape: Shape, strong: Boolean = false, lift: Dp = 0.dp, navigation: Boolean = false): Modifier = composed {
     val p = paint; val h = LocalHaze.current; val on = h != null && !LocalApp.current.light && LocalApp.current.platform.blurs && LocalForm.current != Form.Tv && LocalApp.current.library.data.collectAsState().value.settings.let { if (navigation) it.navigationGlass else it.glass }
-    val tint = if (navigation) p.ground else if (p.dark) Color(0xFF18181A) else Color(0xFFFAFAFC)
+    val tint = if (navigation) p.ground else if (p.dark) Color(0xFF18181A) else p.card
     val a = if (navigation) (if (p.dark) .44f else .53f) else if (p.pure) (if (strong) 0.62f else 0.46f) else if (p.dark) (if (strong) 0.70f else 0.49f) else if (strong) 0.68f else 0.48f
     // Richer first, then a ceiling (dark) or a floor (light) for the brightness, then the tint. Greys stay grey, and it is one pass on the chip.
     val tints = remember(tint, a, p.dark) { listOf(if (p.dark) HazeTint(Color(0xFF333333), BlendMode.ColorDodge) else HazeTint(Color(0xFFCCCCCC), BlendMode.ColorBurn), if (p.dark) HazeTint(Color(0xFF757575), BlendMode.Darken) else HazeTint(Color(0xFFB3B3B3), BlendMode.Lighten), HazeTint(tint.copy(alpha = a))) }
     // The shadow lies below the pane and the pane is opaque to it. On true black nobody would see one. A light pane gets a hair of shade outside its rim.
     val base = (if (lift > 0.dp && !p.pure) Modifier.shadow(lift, shape, clip = false) else Modifier).then(if (p.dark) Modifier else Modifier.drawWithCache { val o = shape.createOutline(size, layoutDirection, this); val w = Stroke(1.dp.toPx()); onDrawBehind { drawOutline(o, Color.Black.copy(0.10f), style = w) } }).clip(shape)
     val m = if (on) base.hazeEffect(h) { blurRadius = (if (navigation) 28.dp else if (strong) 60.dp else 48.dp) * (if (skiko) 0.4f else 1f); noiseFactor = if (navigation) .009f else .025f; inputScale = if (skiko) HazeInputScale.Fixed(0.4f) else HazeInputScale.Auto; backgroundColor = p.ground; this.tints = tints } else base.background(tint)
-    m.reflectiveRim(shape, p.dark)
+    // Only the bars keep the bright rim of real glass; a sheet has the same hairline as a card.
+    if (navigation) m.reflectiveRim(shape, p.dark) else m.border(1.dp, if (p.dark) Color.White.copy(.14f) else p.line, shape)
 }
 
 @Composable fun T(text: String, style: TextStyle = Type.body, modifier: Modifier = Modifier, color: Color = paint.text, lines: Int = 1, weight: FontWeight? = null, align: androidx.compose.ui.text.style.TextAlign? = null) =
@@ -133,20 +134,20 @@ fun RoundB(i: ImageVector, label: String, size: Dp = 44.dp, icon: Dp = size * 0.
 @Composable
 fun Pill(text: String, icon: ImageVector? = null, filled: Boolean = false, big: Boolean = false, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val p = paint; val sh = CircleShape
-    Row(modifier.height(if (big) 48.dp else 40.dp).tap(sh, out = filled, onClick = onClick).then(if (filled) Modifier.background(p.text, sh) else Modifier.raisedCard(sh)).padding(horizontal = if (big) 22.dp else 15.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
-        val c = if (filled) p.ground else p.text
+    Row(modifier.height(if (big) 48.dp else 40.dp).tap(sh, out = filled, onClick = onClick).then(if (filled) (if (big) Modifier.lifted(sh) else Modifier).background(p.fill, sh) else Modifier.raisedCard(sh)).padding(horizontal = if (big) 22.dp else 15.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
+        val c = if (filled) p.onFill else p.text
         if (icon != null) { Ic(icon, if (big) 22.dp else 18.dp, c); if (text.isNotEmpty()) Spacer(Modifier.width(8.dp)) }
         if (text.isNotEmpty()) T(text, Type.item.copy(fontSize = if (big) 15.sp else 13.5.sp), color = c, modifier = Modifier.weight(1f, false))
     }
 }
 /** A choice among several, side by side; the chosen one is lit. */
 @Composable
-fun Chips(items: List<String>, chosen: Int, modifier: Modifier = Modifier, pad: Dp = side(), lit: Color = paint.text, onLit: Color = paint.ground, onPick: (Int) -> Unit) { val st = androidx.compose.foundation.lazy.rememberLazyListState()
+fun Chips(items: List<String>, chosen: Int, modifier: Modifier = Modifier, pad: Dp = side(), onPick: (Int) -> Unit) { val st = androidx.compose.foundation.lazy.rememberLazyListState()
     // The chosen one is always seen whole.
     LaunchedEffect(chosen) { if (chosen < 0) return@LaunchedEffect; val l = st.layoutInfo; val v = l.visibleItemsInfo.firstOrNull { it.index == chosen }; val over = v?.let { it.offset + it.size - (l.viewportEndOffset - l.afterContentPadding) }; if (v == null) st.scrollToItem(chosen) else if (v.offset < 0) st.animateScrollBy(v.offset.toFloat()) else if (over!! > 0) st.animateScrollBy(over.toFloat()) }
     LazyRow(modifier.then(if (LocalForm.current == Form.Tv) Modifier.focusRestorer() else Modifier.focusGroup()).grab(st, true), st, contentPadding = PaddingValues(horizontal = pad), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-    items(items.size) { i -> val on = i == chosen; val p = paint; val c by animateColorAsState(if (on) lit else p.high.part(0.8f), label = "chip")
-        Box(Modifier.height(36.dp).tap(CircleShape, role = Role.Tab) { onPick(i) }.semantics { selected = on }.clip(CircleShape).background(c).border(1.dp, if (on) Color.Transparent else p.line, CircleShape).padding(horizontal = 15.dp), contentAlignment = Alignment.Center) { T(items[i], Type.item.copy(fontSize = 13.5.sp), color = if (on) onLit else p.text) } }
+    items(items.size) { i -> val on = i == chosen; val p = paint; val c by animateColorAsState(if (on) p.fill else p.card, label = "chip")
+        Box(Modifier.height(40.dp).tap(CircleShape, role = Role.Tab) { onPick(i) }.semantics { selected = on }.clip(CircleShape).background(c).border(1.dp, if (on) Color.Transparent else p.line, CircleShape).padding(horizontal = 15.dp), contentAlignment = Alignment.Center) { T(items[i], Type.item.copy(fontSize = 13.5.sp), color = if (on) p.onFill else p.text) } }
 } }
 @Composable fun side(): Dp = if (LocalForm.current == Form.Tv) 51.dp else if (LocalWide.current) 32.dp else 20.dp
 
@@ -267,7 +268,6 @@ fun Slide(value: Float, range: ClosedFloatingPointRange<Float>, label: String, m
         val radius = half - 3.dp.toPx()
         drawRoundRect(track, cornerRadius = CornerRadius(half))
         drawRoundRect(p.text.copy(.38f), cornerRadius = CornerRadius(half), style = Stroke(1.dp.toPx()))
-        drawCircle(Color.Black.copy(.23f), radius, center + Offset(0f, 1.dp.toPx()))
         drawCircle(thumb, radius, center)
         val pen = 2.dp.toPx()
         if (on) {
@@ -306,14 +306,3 @@ fun Modifier.once(by: Int, light: DrawScope.() -> Unit): Modifier = composed { v
         // Two softer lights further back give the glass something to work with.
         val e = Offset(size.width - c.x * 0.82f, size.height * 0.80f); drawCircle(Brush.radialGradient(0f to p.second.copy(a * 0.62f), 0.5f to p.second.copy(a * 0.30f), 1f to p.second.copy(0f), center = e, radius = r * 1.05f), r * 1.05f, e); val f = Offset(size.width * 0.52f, size.height * 0.44f); drawCircle(Brush.radialGradient(0f to p.glow.copy(a * 0.24f), 1f to p.glow.copy(0f), center = f, radius = r * 0.9f), r * 0.9f, f) }
     if (LocalForm.current == Form.Desk) Box(modifier.fillMaxSize().once(3, light)) else Canvas(modifier.fillMaxSize().thrift()) { light() } }
-
-/** Opaque base keeps the cast shadow outside the surface, including on light backgrounds. */
-@Composable
-internal fun Modifier.raisedCard(shape: Shape): Modifier {
-    val p = paint
-    val depth = if (LocalApp.current.light || p.pure) 0.dp else if (p.dark) 6.dp else 9.dp
-    return shadow(depth, shape, clip = false).clip(shape)
-        .background(if (p.dark) Color(0xFF19191B) else Color(0xFFF1F2F5))
-        .background(Brush.verticalGradient(listOf(Color.White.copy(if (p.dark) .15f else .98f), Color.White.copy(if (p.dark) .04f else .42f), Color.Black.copy(if (p.dark) .12f else .018f))))
-        .border(1.dp, Brush.verticalGradient(listOf(Color.White.copy(if (p.dark) .18f else .96f), p.text.copy(.065f))), shape)
-}

@@ -33,7 +33,7 @@ private suspend fun playCard(app: Bbm, c: Card) {
 @Composable private fun PlayDisc(c: Card, size: Dp, modifier: Modifier = Modifier) {
     val app = LocalApp.current; val p = paint; val scope = rememberCoroutineScope(); var busy by remember { mutableStateOf(false) }
     Box(modifier.size(size.coerceAtLeast(48.dp)).tap(CircleShape, sink = 0.88f, label = "Play ${c.title}") { if (!busy) { busy = true; scope.launch { try { playCard(app, c) } finally { busy = false } } } }, contentAlignment = Alignment.Center) {
-        Box(Modifier.size(size).shadow(6.dp, CircleShape).background(p.fill, CircleShape), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(size).then(if (size >= 50.dp) Modifier.lifted() else Modifier).background(p.fill, CircleShape), contentAlignment = Alignment.Center) {
             if (busy) LoadMark(size * 0.42f, p.onFill) else Ic(Icons.Rounded.PlayArrow, size * 0.58f, p.onFill)
         }
     }
@@ -175,8 +175,8 @@ internal fun heroCards(shelves: List<Shelf>, saved: List<Card>, most: Int = 6): 
 internal fun moodGround(c: Color, dark: Boolean): Pair<Color, Color> = if (dark) calm(lerp(c, Color.Black, .30f), .13f).let { it to lerp(it, Color.Black, .35f) } else lerp(c, Color.White, .62f) to lerp(c, Color.White, .80f)
 
 /** The accents by name, and the chosen one at work. */
-@Composable internal fun AccentPicker(saved: Long?, pick: (Long?) -> Unit) {
-    val here = paint; val base = remember(here) { here.copy(glow = pageGlow(here.dark), second = pageShade(here.dark)) }; val chosen = accentOf(saved); val now = remember(base, saved) { base.accented(saved) }
+@Composable internal fun AccentPicker(look: Look, saved: Long?, pick: (Long?) -> Unit) {
+    val base = paint; val tv = LocalForm.current == Form.Tv; val chosen = accentOf(saved); val now = remember(look, base.dark, saved) { themePaint(look, base.dark, tv, saved) }
     Column(Modifier.padding(16.dp)) {
         Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(now.fill.copy(if (base.dark) .20f else .11f)).padding(14.dp).clearAndSetSemantics { }, verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(44.dp).background(now.fill, CircleShape), contentAlignment = Alignment.Center) { Ic(Icons.Rounded.PlayArrow, 26.dp, now.onFill) }
@@ -185,9 +185,9 @@ internal fun moodGround(c: Color, dark: Boolean): Pair<Color, Color> = if (dark)
         Spacer(Modifier.height(14.dp))
         BoxWithConstraints { val all = listOf<Accent?>(null) + Accents; val n = if (maxWidth > 620.dp) 11 else if (maxWidth > 400.dp) 6 else 4
             Column(Modifier.focusGroup(), verticalArrangement = Arrangement.spacedBy(6.dp)) { all.chunked(n).forEach { r -> Row(Modifier.fillMaxWidth()) {
-                r.forEach { a -> val on = a?.key == chosen?.key; val p = remember(base, a) { base.accented(a?.key) }
+                r.forEach { a -> val on = a?.key == chosen?.key; val p = remember(look, base.dark, a) { themePaint(look, base.dark, tv, a?.key) }
                     Column(Modifier.weight(1f).tap(RoundedCornerShape(16.dp), role = Role.RadioButton, label = a?.name ?: "Monochrome") { pick(a?.key) }.semantics { selected = on }.padding(vertical = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                        Box(Modifier.size(48.dp).border(2.5.dp, if (on) p.accent else Color.Transparent, CircleShape).padding(5.dp).background(if (a == null) Brush.linearGradient(listOf(Color.White, Color.DarkGray, Color.Black)) else Brush.verticalGradient(listOf(lerp(p.fill, Color.White, .14f), p.fill)), CircleShape).border(1.dp, base.line, CircleShape), contentAlignment = Alignment.Center) { if (on) Ic(Icons.Rounded.Check, 20.dp, if (a == null) Color.White else p.onFill) }
+                        Box(Modifier.size(48.dp).border(2.5.dp, if (on) p.accent else Color.Transparent, CircleShape).padding(5.dp).background(if (a == null) Brush.linearGradient(listOf(Color.White, Color.DarkGray, Color.Black)) else SolidColor(p.fill), CircleShape).border(1.dp, base.line, CircleShape), contentAlignment = Alignment.Center) { if (on) Ic(Icons.Rounded.Check, 20.dp, if (a == null) Color.White else p.onFill) }
                         T(a?.name ?: "Mono", Type.small.copy(fontSize = 12.5.sp), Modifier.padding(top = 4.dp), if (on) base.text else base.soft) } }
                 repeat(n - r.size) { Spacer(Modifier.weight(1f)) } } } } }
     }

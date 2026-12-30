@@ -144,7 +144,7 @@ class MainActivity : ComponentActivity() {
         // The mark of the start picture grows towards the eye and the app stands behind it.
         if (Build.VERSION.SDK_INT >= 31) splashScreen.setOnExitAnimationListener { v -> v.iconView?.animate()?.scaleX(1.7f)?.scaleY(1.7f)?.alpha(0f)?.setDuration(300)?.start(); v.animate().alpha(0f).setDuration(340).withEndAction { v.remove() }.start() }
         setContent {
-            val d = app.library.data.collectAsStateIn(); val light = !app.nav.bare && d.settings.look == Look.Light && !app.nav.open || d.settings.look == Look.System && !androidx.compose.foundation.isSystemInDarkTheme() && !app.nav.open && !app.nav.bare
+            val d = app.library.data.collectAsStateIn(); val light = !d.settings.look.night(androidx.compose.foundation.isSystemInDarkTheme()) && !app.nav.open && !app.nav.bare
             androidx.compose.runtime.SideEffect { androidx.core.view.WindowCompat.getInsetsController(window, window.decorView).let { it.isAppearanceLightStatusBars = light; it.isAppearanceLightNavigationBars = light } }
             // The page or the player follows the finger; let go early, it springs back.
             val clock = androidx.compose.runtime.rememberCoroutineScope()

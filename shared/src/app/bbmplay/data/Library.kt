@@ -10,7 +10,9 @@ import java.io.File
 import java.time.*
 
 @Serializable data class Playlist(val id: String, val name: String, val tracks: List<Track> = emptyList(), val made: Long = 0, val about: String = "")
-@Serializable enum class Look { System, Dark, Black, Light }
+@Serializable enum class Look { System, Dark, Black, Light, /** Warm off-white. */ Cream, /** Bluish off-white. */ Mist;
+    /** Whether this look is dark, on a device that is dark itself or not. */
+    fun night(system: Boolean) = when (this) { System -> system; Dark, Black -> true; Light, Cream, Mist -> false } }
 @Serializable enum class AppFont(val label: String) {
     Wave("1-wave (Figtree)"), Inter("Inter"), Sans("System sans"), Serif("Serif"), Mono("Monospace")
 }

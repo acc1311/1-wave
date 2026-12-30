@@ -156,7 +156,7 @@ private fun HomeFeed(regionKey: String) {
                 editing = false
             }
         }
-        if (chips.isNotEmpty()) item("moods") { Chips(chips.map { it.title }, chips.indexOf(mood), lit = paint.fill, onLit = paint.onFill) { i -> mood = if (mood == chips[i]) null else chips[i] } }
+        if (chips.isNotEmpty()) item("moods") { Chips(chips.map { it.title }, chips.indexOf(mood)) { i -> mood = if (mood == chips[i]) null else chips[i] } }
         if (mood == null) {
             val picks = heroCards(shelves, d.saved)
             if (picks.isNotEmpty()) item("hero") { PhoneHero(picks) }
@@ -401,16 +401,7 @@ private fun ContinueCard() {
     val cover = RoundedCornerShape(if (large) 18.dp else 14.dp)
     val title = remember(song) { playerCredits(song).first }
     Column(Modifier.padding(horizontal = side()).fillMaxWidth()
-        .shadow(if (p.dark) 4.dp else 9.dp, shape, clip = false)
-        .clip(shape)
-        .background(if (p.dark) Color(0xFF202126) else Color(0xFFF8F9FC))
-        .background(Brush.linearGradient(listOf(
-            p.text.copy(alpha = if (p.dark) .10f else .04f),
-            Color.White.copy(alpha = if (p.dark) .035f else .53f),
-            p.text.copy(alpha = .035f))))
-        .border(1.dp, Brush.verticalGradient(listOf(
-            if (p.dark) Color.White.copy(alpha = .32f) else Color.White,
-            p.text.copy(alpha = .09f), p.text.copy(alpha = .17f))), shape)
+        .raisedCard(shape)
         .padding(horizontal = if (large) 16.dp else 12.dp)
         .padding(top = 12.dp, bottom = if (current == null || song.live) 12.dp else 3.dp)) {
         Row(Modifier.fillMaxWidth(),
@@ -419,7 +410,7 @@ private fun ContinueCard() {
         val area = Modifier.weight(1f)
         Row(if (current == null) area.tap(cover, label = "Open player, $title", onClick = openSong)
             else area.seekSurface(song, "Open player, $title", single = openSong), verticalAlignment = Alignment.CenterVertically) {
-            Art(song.art, Modifier.size(if (large) 108.dp else 68.dp).shadow(4.dp, cover).border(1.dp, p.line, cover), cover, 320)
+            Art(song.art, Modifier.size(if (large) 108.dp else 68.dp), cover, 320)
             Column(Modifier.weight(1f).padding(horizontal = if (large) 20.dp else 12.dp)) {
                 T(if (playing) "NOW PLAYING" else if (current == null) "CONTINUE LISTENING" else "PAUSED", Type.tag, color = p.soft)
                 T(title, if (large) Type.title else Type.head.copy(fontSize = 19.sp, lineHeight = 23.sp), lines = 2)
@@ -432,7 +423,7 @@ private fun ContinueCard() {
             RoundB(Icons.Rounded.MoreHoriz, "Song options", 44.dp, 23.dp) { options(Menu.ForSong(song, playing = true)) }
         } else RoundB(if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
             if (playing) "Pause" else "Play", if (large) 58.dp else 48.dp,
-            if (large) 30.dp else 25.dp, p.onFill, p.fill) {
+            if (large) 30.dp else 25.dp, p.onFill, p.fill, Modifier.lifted()) {
             if (playing) app.player.pause() else app.continueListening()
         }
     }
@@ -973,7 +964,7 @@ fun ImportView(link: String) {
 
 // ---- settings
 internal val Regions = listOf("IN" to "India", "US" to "United States", "GB" to "United Kingdom", "CA" to "Canada", "AU" to "Australia", "AE" to "United Arab Emirates", "PK" to "Pakistan", "BD" to "Bangladesh", "NP" to "Nepal", "DE" to "Germany", "FR" to "France", "ES" to "Spain", "IT" to "Italy", "NL" to "Netherlands", "SE" to "Sweden", "BR" to "Brazil", "MX" to "Mexico", "JP" to "Japan", "KR" to "South Korea", "ID" to "Indonesia", "TR" to "Turkey", "ZA" to "South Africa", "NG" to "Nigeria", "EG" to "Egypt", "SA" to "Saudi Arabia", "SG" to "Singapore", "PH" to "Philippines", "PL" to "Poland", "PT" to "Portugal")
-internal val Looks = listOf("System", "Dark", "Black", "Light")
+internal val Looks = listOf("System", "Dark", "Black", "Light", "Cream", "Mist")
 internal fun round20(v: Float) = (v * 20).roundToInt() / 20f
 @Composable fun LicencesView() { val app = LocalApp.current; val t = remember { app.platform.licences().split("\n\n") }; Rows(contentPadding = pads()) { item { PageTop("Open-source licences") }; items(t.size) { Box(Modifier.focusable()) { T(t[it], Type.small, Modifier.padding(horizontal = side(), vertical = 6.dp), paint.soft, 1000) } } } }
 

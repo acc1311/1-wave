@@ -1,6 +1,7 @@
 package app.bbmplay.ui
 
 import androidx.compose.ui.graphics.*
+import app.bbmplay.data.Look
 
 /** A colour in three strengths: [key] fills buttons and is what the settings keep, [day] writes on light pages and [night] on dark ones. */
 class Accent(val name: String, val key: Long, val day: Long, val night: Long)
@@ -26,12 +27,22 @@ fun accentOf(saved: Long?): Accent? = saved?.let { s -> Accents.firstOrNull { it
 /** Black or white, whichever is read more easily on [c]. */
 fun inkOn(c: Color): Color = if (contrast(Color.White, c) >= 4.5f) Color.White else Color(0xFF14110F).let { if (contrast(it, c) >= 4.5f) it else Color.Black }
 
-/** The neutral lights behind every page. */
-fun pageGlow(dark: Boolean) = if (dark) Color(0xFF49494D) else Color.White
-fun pageShade(dark: Boolean) = if (dark) Color(0xFF232326) else Color(0xFFD6D6DB)
+/** What a light theme is made of: the page, its cards, what is written on them, and the shade in its corners. */
+class Paper(val ground: Color, val card: Color, val ink: Color, val soft: Color, val faint: Color, val shade: Color) { companion object {
+    val Day = Paper(Color(0xFFEBEFF1), Color(0xFFFDFEFE), Color(0xFF14161A), Color(0xFF555B64), Color(0xFF636973), Color(0xFFD6D6DB))
+    val Cream = Paper(Color(0xFFF4ECDC), Color(0xFFFFFBF2), Color(0xFF221B11), Color(0xFF63584A), Color(0xFF716554), Color(0xFFE6D8BD))
+    val Mist = Paper(Color(0xFFE4ECF7), Color(0xFFF9FBFF), Color(0xFF111927), Color(0xFF4D596B), Color(0xFF5B687B), Color(0xFFC6D6EC))
+    fun of(look: Look) = when (look) { Look.Cream -> Cream; Look.Mist -> Mist; else -> Day } } }
+
+/** The colours of the whole app: a neutral page and one accent. Cover colours stay in the artwork and the full-screen player. */
+fun themePaint(look: Look, night: Boolean, tv: Boolean, accent: Long?): Paint {
+    val paper = Paper.of(look); val glow = if (night) Color(0xFF49494D) else Color.White
+    val base = paintOf(night, night && look == Look.Black, tv, glow, if (night) Color(0xFF232326) else paper.shade, Color.Black, glow, paper)
+    return base.copy(name = base.text).accented(accent)
+}
 
 /** Everything an accent is written on: the page and its lights, panes, and a raised card with the row that plays on it. */
-fun Paint.accentGrounds(): List<Color> { val card = if (dark) Color(0xFF303033) else Color(0xFFF1F2F5); return grounds(dark, pure, ground, high, text, glow, second) + panel + card + lerp(card, text, 0.12f) }
+fun Paint.accentGrounds(): List<Color> { return grounds(dark, pure, ground, high, text, glow, second) + panel + card + lerp(card, text, 0.12f) }
 
 /** These colours with the chosen accent. A deep fill is raised on a dark page until its edge can be seen. */
 fun Paint.accented(saved: Long?): Paint {

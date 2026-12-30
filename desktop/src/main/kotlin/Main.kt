@@ -145,7 +145,7 @@ fun main(args: Array<String>) {
             val closeWindow: () -> Unit = { quit() }
         val custom = remember { life == 0 && System.getenv("ONEWAVE_NATIVE_FRAME") != "1" && !System.getProperty("os.name").startsWith("Mac") }
         Window(closeWindow, st, shown, title, Mark, undecorated = custom, onKeyEvent = { app.nav.keys?.invoke(it) == true }) {
-                val look by remember { app.library.data.map { it.settings.look }.distinctUntilChanged() }.collectAsState(app.library.data.value.settings.look); val night = when (look) { Look.System -> androidx.compose.foundation.isSystemInDarkTheme(); Look.Light -> false; else -> true }
+                val look by remember { app.library.data.map { it.settings.look }.distinctUntilChanged() }.collectAsState(app.library.data.value.settings.look); val night = look.night(androidx.compose.foundation.isSystemInDarkTheme())
                 if (!custom) LaunchedEffect(night) { bar(window, night) }
                 LaunchedEffect(Unit) {
                     if (starting != null) {

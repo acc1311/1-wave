@@ -93,36 +93,28 @@ private class Subject(val id: String, val name: String, val icon: ImageVector, v
     }
 }
 
-/** A sign on a small lens of clear glass, drawn with the same fine line as those of the bar. [on] is on the bright field of what is chosen. */
-@Composable internal fun Lens(i: ImageVector, size: Dp = 38.dp, on: Boolean = false, turn: () -> Float = { 0f }) { val p = paint; 
-    val shape = RoundedCornerShape(30)
-    val tones = if (p.dark && !on) listOf(Color(0xFF484A4D), Color(0xFF2C2D30), Color(0xFF202124))
-        else listOf(Color.White, Color(0xFFF0F0F1), Color(0xFFE3E3E5))
-    Box(Modifier.size(size).background(Brush.verticalGradient(tones), shape)
-        .border(1.dp, if (p.dark) Color.White.copy(.22f) else Color.Black.copy(.12f), shape),
-        contentAlignment = Alignment.Center) {
-        Ic(i, size * .54f, if (p.dark && !on) Color.White else Color(0xFF191C21),
-            Modifier.graphicsLayer { rotationZ = turn() })
-    }
+/** A sign in a small plain field. [on] is on the bright field of what is chosen. */
+@Composable internal fun Lens(i: ImageVector, size: Dp = 38.dp, on: Boolean = false, turn: () -> Float = { 0f }) { val p = paint; val bright = p.dark && on
+    Box(Modifier.size(size).background(if (bright) Color.White else p.text.copy(if (p.dark) .10f else .06f), RoundedCornerShape(30)), contentAlignment = Alignment.Center) { Ic(i, size * .54f, if (bright) Color(0xFF191C21) else p.text, Modifier.graphicsLayer { rotationZ = turn() }) }
 }
 
-/** A look, seen before it is chosen: a small screen with a page, its cards and its bar. */
-@Composable private fun LookCard(kind: Int, name: String, on: Boolean, modifier: Modifier, pick: () -> Unit) { val p = paint; val sh = RoundedCornerShape(15.dp); val lead = p.accent
-    Column(modifier.tap(RoundedCornerShape(18.dp), sink = 0.95f, role = Role.RadioButton, label = name, onClick = pick).semantics { selected = on }.padding(vertical = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Canvas(Modifier.widthIn(max = 92.dp).fillMaxWidth().aspectRatio(0.66f).clip(sh).border(if (on) 2.5.dp else 1.dp, if (on) lead else p.line, sh)) { val w = size.width; val h = size.height
-            fun page(dark: Boolean, black: Boolean) { val ground = if (black) Color.Black else if (dark) Color(0xFF17181F) else Color(0xFFF1F2F7); val ink = if (dark) Color.White else Color(0xFF14161A); drawRect(ground); if (!black) drawCircle(Brush.radialGradient(listOf(Color(0xFFB03AFB).copy(if (dark) 0.55f else 0.34f), Color.Transparent), Offset(w * 0.9f, h * 0.06f), w * 0.9f), w * 0.9f, Offset(w * 0.9f, h * 0.06f))
-                drawRoundRect(ink.copy(0.85f), Offset(w * 0.12f, h * 0.12f), Size(w * 0.44f, h * 0.055f), CornerRadius(h)); val card = if (dark) Color.White.copy(if (black) 0.11f else 0.13f) else Color.White
-                drawRoundRect(card, Offset(w * 0.12f, h * 0.24f), Size(w * 0.76f, h * 0.25f), CornerRadius(w * 0.09f)); for (k in 0..1) drawRoundRect(card, Offset(w * (0.12f + 0.40f * k), h * 0.53f), Size(w * 0.36f, h * 0.17f), CornerRadius(w * 0.08f)); drawCircle(Color(0xFFB03AFB), w * 0.075f, Offset(w * 0.25f, h * 0.365f)); drawRoundRect(ink.copy(0.35f), Offset(w * 0.38f, h * 0.345f), Size(w * 0.36f, h * 0.035f), CornerRadius(h))
-                drawRoundRect(if (dark) Color(0xFF34363F) else Color.White, Offset(w * 0.12f, h * 0.82f), Size(w * 0.76f, h * 0.10f), CornerRadius(h)) }
-            when (kind) { 0 -> { page(false, false); clipPath(Path().apply { moveTo(w, 0f); lineTo(w, h); lineTo(0f, h); close() }) { page(true, false) } }; 1 -> page(true, false); 2 -> page(true, true); else -> page(false, false) } }
-        Spacer(Modifier.height(9.dp)); T(name, Type.small.copy(fontWeight = if (on) FontWeight.SemiBold else FontWeight.Medium), color = if (on) p.text else p.soft); Spacer(Modifier.height(6.dp))
+/** A look, seen before it is chosen: a small screen in its own colours, with the accent on it. */
+@Composable private fun LookCard(look: Look, name: String, on: Boolean, accent: Long?, modifier: Modifier, pick: () -> Unit) { val p = paint; val sh = RoundedCornerShape(16.dp); val lead = p.accent; val tv = LocalForm.current == Form.Tv
+    val day = remember(look, accent) { themePaint(look, look.night(false), tv, accent) }; val night = remember(look, accent) { themePaint(look, look.night(true), tv, accent) }
+    Column(modifier.tap(RoundedCornerShape(16.dp), sink = 0.95f, role = Role.RadioButton, label = name, onClick = pick).semantics { selected = on }.padding(vertical = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Canvas(Modifier.widthIn(max = 92.dp).fillMaxWidth().aspectRatio(0.74f).clip(sh).border(if (on) 2.5.dp else 1.dp, if (on) lead else p.line, sh)) { val w = size.width; val h = size.height
+            fun page(q: app.bbmplay.ui.Paint) { drawRect(q.ground); drawRoundRect(q.text, Offset(w * 0.12f, h * 0.12f), Size(w * 0.44f, h * 0.055f), CornerRadius(h))
+                fun card(x: Float, y: Float, cw: Float, ch: Float) { val r = CornerRadius(w * 0.09f); drawRoundRect(q.card, Offset(w * x, h * y), Size(w * cw, h * ch), r); drawRoundRect(q.line, Offset(w * x, h * y), Size(w * cw, h * ch), r, style = Stroke(1.dp.toPx())) }
+                card(0.12f, 0.25f, 0.76f, 0.26f); drawCircle(q.fill, w * 0.08f, Offset(w * 0.26f, h * 0.38f)); drawRoundRect(q.soft, Offset(w * 0.40f, h * 0.362f), Size(w * 0.36f, h * 0.036f), CornerRadius(h)); card(0.12f, 0.56f, 0.36f, 0.19f); card(0.52f, 0.56f, 0.36f, 0.19f); drawRoundRect(q.text.copy(0.30f), Offset(w * 0.12f, h * 0.83f), Size(w * 0.76f, h * 0.09f), CornerRadius(h)) }
+            page(day); if (look == Look.System) clipPath(Path().apply { moveTo(w, 0f); lineTo(w, h); lineTo(0f, h); close() }) { page(night) } }
+        Spacer(Modifier.height(8.dp)); T(name, Type.small.copy(fontWeight = if (on) FontWeight.SemiBold else FontWeight.Medium), color = if (on) p.text else p.soft); Spacer(Modifier.height(5.dp))
         Box(Modifier.size(20.dp).clip(CircleShape).background(if (on) lead else Color.Transparent).border(1.5.dp, if (on) lead else p.faint.copy(0.6f), CircleShape), contentAlignment = Alignment.Center) { if (on) Ic(Icons.Rounded.Check, 14.dp, p.onAccent) } } }
 
 /** The settings. On a phone a list of subjects, each with a page of its own; where there is room the subjects stay at the side. */
 @Composable
 fun SettingsView() {
     val p = paint
-    CompositionLocalProvider(LocalPaint provides p.copy(accent = p.text, onAccent = p.ground, glow = p.soft, second = p.faint)) {
+    CompositionLocalProvider(LocalPaint provides p.copy(accent = p.text, onAccent = p.ground, glow = p.soft, second = p.faint, fill = p.text, onFill = p.ground)) {
         SettingsContent()
     }
 }
@@ -141,7 +133,7 @@ private fun SettingsContent() { val app = LocalApp.current; val d by app.library
     @Composable fun Body(part: String) { key(part) {
             @Composable fun item(what: @Composable () -> Unit) = what()
             if (part == "Look") {
-                item { Group("Theme") { Column(Modifier.padding(horizontal = 16.dp, vertical = 18.dp)) { Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) { listOf(0, 3, 1, 2).forEach { i -> LookCard(i, Looks[i], s.look.ordinal == i, Modifier.weight(1f)) { set { it.copy(look = Look.entries[i]) } } } }
+                item { Group("Theme") { Column(Modifier.padding(horizontal = 16.dp, vertical = 18.dp)) { BoxWithConstraints { val n = if (maxWidth > 520.dp) 6 else 3; Column(verticalArrangement = Arrangement.spacedBy(14.dp)) { listOf(Look.System, Look.Light, Look.Cream, Look.Mist, Look.Dark, Look.Black).chunked(n).forEach { r -> Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) { r.forEach { l -> LookCard(l, Looks[l.ordinal], s.look == l, s.accent, Modifier.weight(1f)) { set { it.copy(look = l) } } } } } } }
                     if (s.look == Look.Black) T("Dark pixels are switched off on an AMOLED screen", Type.small, Modifier.padding(top = 12.dp).align(Alignment.CenterHorizontally), p.soft) } } }
                 item {
                     Group("Font family", "The selected font applies immediately. Your device supplies missing characters.") {
@@ -168,7 +160,7 @@ private fun SettingsContent() { val app = LocalApp.current; val d by app.library
                         }
                     }
                 }
-                item { Group("Accent colour") { AccentPicker(s.accent) { c -> set { it.copy(accent = c) } } } }
+                item { Group("Accent colour") { AccentPicker(s.look, s.accent) { c -> set { it.copy(accent = c) } } } }
                 item { Group("Effects") { if (form != Form.Tv) Toggle("Frosted glass", "Blur behind sheets and panels", s.glass) { set { it.copy(glass = !it.glass) } }; if (form != Form.Tv) Toggle("Navigation glass", "Live blur behind tabs and the mini-player on supported devices", s.navigationGlass) { set { it.copy(navigationGlass = !it.navigationGlass) } }; Toggle("3D touch", if (form == Form.Tv) "What the remote is on lifts and catches the light" else "Buttons, cards and covers tilt under your touch", s.touch3d) { set { it.copy(touch3d = !it.touch3d) } }; Toggle("Animated reactions", "Show a face when you like, unlike or dislike a song", s.kiss) { set { it.copy(kiss = !it.kiss) } } } }
             }
             if (part == "Player") {
@@ -325,7 +317,7 @@ private fun SettingsContent() { val app = LocalApp.current; val d by app.library
             choose(x)
         }.semantics { if (both) selected = chosen }
         Row(
-            touch.then(if (chosen) Modifier.background(p.text.copy(.09f), shape).reflectiveRim(shape, p.dark) else Modifier)
+            touch.then(if (chosen) Modifier.background(p.text.copy(.09f), shape) else Modifier)
                 .heightIn(min = if (both) 62.dp else 72.dp)
                 .padding(start = if (both) 9.dp else 12.dp),
             verticalAlignment = Alignment.CenterVertically

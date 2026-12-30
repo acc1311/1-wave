@@ -42,10 +42,8 @@ import kotlin.math.*
 import app.bbmplay.audio.*
 import kotlinx.coroutines.*
 
-/** A pane of clear glass: light falls on its upper edge and it is a touch brighter there. */
-fun Modifier.pane(shape: Shape, lit: Float = 0f): Modifier = composed { val p = paint; val a = if (p.pure) 0.125f else if (p.dark) 0.085f else 0.62f; val w = if (p.dark) Color.White else lerp(Color.White, p.glow, 0.02f)
-    clip(shape).background(Brush.verticalGradient(listOf(w.copy(a * 1.35f), w.copy(a * 0.8f)))).then(if (lit > 0f) Modifier.background(Brush.linearGradient(listOf(p.glow.copy(0.42f * lit), p.second.copy(0.20f * lit)))) else Modifier)
-        .border(1.dp, Brush.verticalGradient(if (p.dark) listOf(lerp(Color.White, p.glow, lit * 0.5f).copy((if (p.pure) 0.36f else 0.26f) + 0.4f * lit), Color.White.copy((if (p.pure) 0.14f else 0.07f) + 0.2f * lit)) else listOf(lerp(Color.White, p.glow, lit).copy(0.95f), lerp(Color(0xFF14161A), p.glow, lit).copy(0.08f + 0.4f * lit))), shape) }
+/** A plain pane; [lit] fills it with the page's light where something is switched on. */
+fun Modifier.pane(shape: Shape, lit: Float = 0f): Modifier = composed { val p = paint; clip(shape).background(p.card).then(if (lit > 0f) Modifier.background(p.glow.copy(0.36f * lit)) else Modifier).border(1.dp, if (lit > 0f) lerp(p.line, p.glow, lit * 0.6f) else p.line, shape) }
 
 // Older backups may contain a partial or oversized bank. Never index it directly.
 internal fun SoundSettings.studioSafe(): SoundSettings {
