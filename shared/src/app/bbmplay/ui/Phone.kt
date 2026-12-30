@@ -48,7 +48,7 @@ private suspend fun playCard(app: Bbm, c: Card) {
         }
         Row(Modifier.padding(top = 14.dp), verticalAlignment = Alignment.CenterVertically) {
             T(day.words, if (LocalLow.current) Type.title.copy(fontSize = 24.sp) else Type.title, Modifier.weight(1f, false).semantics { heading() })
-            Spacer(Modifier.width(12.dp)); Smiley(if (LocalLow.current) 36.dp else 44.dp, sleepy = day == Daytime.Night)
+            Spacer(Modifier.width(12.dp)); Smiley(if (LocalLow.current) 46.dp else 58.dp, day = day)
         }
     }
 }
