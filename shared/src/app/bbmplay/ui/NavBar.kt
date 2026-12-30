@@ -53,9 +53,11 @@ internal object Bar { val Tall = 48.dp; val Wide = 50.dp; val Song = 66.dp; val 
 
 /** How far the floating bar is drawn together: it follows the hand while a page is scrolled and settles on one side when it rests. */
 internal class Fold(private val reach: Float, private val fixed: Boolean = false) : NestedScrollConnection { var goal by mutableFloatStateOf(0f); var down = false
+    /** Counts up while a page moves behind the bar. */
+    var stirs by mutableIntStateOf(0); private set
     /** The first and the last bit of the way move nothing: a resting finger never makes the bar tremble. */
     val drawn get() = ((goal - EDGE) / (1 - 2 * EDGE)).coerceIn(0f, 1f)
-    override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset { if (fixed) return Offset.Zero; if (consumed.y != 0f) { down = consumed.y < 0; goal = (goal - consumed.y / reach).coerceIn(0f, 1f) }; if (available.y > 0) goal = 0f; return Offset.Zero } }
+    override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset { if (consumed != Offset.Zero) stirs++; if (fixed) return Offset.Zero; if (consumed.y != 0f) { down = consumed.y < 0; goal = (goal - consumed.y / reach).coerceIn(0f, 1f) }; if (available.y > 0) goal = 0f; return Offset.Zero } }
 private const val EDGE = 0.15f
 @Composable internal fun rememberFold(app: Bbm): Fold { val den = LocalDensity.current; val desk = LocalForm.current == Form.Desk
     // In a window there is room for everything, and a wheel goes to and fro in small steps: there the bar stands still, and with it the glass.
@@ -63,12 +65,12 @@ private const val EDGE = 0.15f
     LaunchedEffect(f) { snapshotFlow { f.goal }.collectLatest { if (it > 0f && it < 1f) { delay(150); if (f.down && it > EDGE) f.goal = 1f else if (!f.down && it < 1 - EDGE) f.goal = 0f } } }; return f }
 
 /**
- * The bar at the foot of every page: a pane of smoked glass with all destinations and the search, and the song on a pane of its own.
+ * The bar at the foot of every page: a pane of clear glass with all destinations and the search, and the song on a pane of its own.
  * The song floats above; while a page is read, the signs move together and the song comes down beside them. No sign ever leaves the bar.
  * [flat]: all in one line from the start, where the screen is wide. [held]: together all the time, where it is low.
  */
 @Composable
-internal fun FootBar(app: Bbm, fold: Fold, l: List<Tab>, modifier: Modifier, tall: Dp = Bar.Tall, song: Dp = Bar.Tall, each: Dp = 1000.dp, flat: Boolean = false, held: Boolean = false, player: @Composable (State<Float>, Dp) -> Unit) = OnSmoke {
+internal fun FootBar(app: Bbm, fold: Fold, l: List<Tab>, modifier: Modifier, tall: Dp = Bar.Tall, song: Dp = Bar.Tall, each: Dp = 1000.dp, flat: Boolean = false, held: Boolean = false, player: @Composable (State<Float>, Dp) -> Unit) = OnSmoke({ fold.stirs }) {
     val q by app.player.queue.collectAsState(); val plays = q.current != null; val still = LocalStill.current; val n = l.size + 1
     val up = animateFloatAsState(if (plays) 1f else 0f, if (still) snap() else Springs.soft, label = "song")
     val drawn = animateFloatAsState(if (held) 1f else if (flat) 0f else fold.drawn, if (still) snap() else spring(0.88f, 420f), label = "bars")
@@ -94,7 +96,7 @@ private fun TabBar(app: Bbm, l: List<Tab>) { val menu = LocalMenu.current; val n
         Glider(l.size + 1, at, Modifier.fillMaxSize().padding(3.5.dp), glass = true, name = { l.getOrNull(it)?.name ?: "Search" },
             onPick = { i -> l.getOrNull(i)?.let { nav.go(it.page) } ?: run { nav.spot = true } },
             onHold = { i -> if (i == l.size) menu(searches(app)) else if (i < 3) menu(more(app, i, menu)) },
-            lit = { i -> val t = l.getOrNull(i); if (t?.page == Page.SettingsPage) Sign(true, true, 25.dp, Color.White) { Ic(t.icon, 25.dp, Color.White) } else Ic(BarIcons.lit(t?.page), 25.dp, Color.White) }) { i, c -> val t = l.getOrNull(i); Sign(t?.page == Page.SettingsPage, false, 25.dp, c) { Ic(t?.icon ?: Icons.Rounded.Search, 25.dp, c) } } } }
+            lit = { i -> val t = l.getOrNull(i); val c = paint.text; if (t?.page == Page.SettingsPage) Sign(true, true, 25.dp, c) { Ic(t.icon, 25.dp, c) } else Ic(BarIcons.lit(t?.page), 25.dp, c) }) { i, c -> val t = l.getOrNull(i); Sign(t?.page == Page.SettingsPage, false, 25.dp, c) { Ic(t?.icon ?: Icons.Rounded.Search, 25.dp, c) } } } }
 
 /** The signs of the bar as they stand in the lit capsule: filled, or in a stronger line where there is nothing to fill. */
 private object BarIcons {
