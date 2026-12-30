@@ -51,7 +51,7 @@ internal fun FreeMusicView(part: Int, go: (Int) -> Unit) {
         if (failed.size == states.size) item { Sorry("$source: ${failed.first().why}") { shelves.forEach { it.again() } } }
         else if (states.none { it is Load.Done }) item { if (albums) Ghosts() else Busy() }
         else {
-            states.forEach { s -> val shelf = (s as? Load.Done)?.v?.takeIf { it.entries.isNotEmpty() } ?: return@forEach
+            states.forEach { s -> if (albums && s !is Load.Done && s !is Load.Failed) { item { Ghosts(1) }; return@forEach }; val shelf = (s as? Load.Done)?.v?.takeIf { it.entries.isNotEmpty() } ?: return@forEach
                 if (albums) item { ShelfView(shelf) }
                 else { val songs = shelf.entries.filterIsInstance<Song>().map { it.track }
                     items(songs.size) { i -> val t = songs[i]; SongRow(t, sub = listOfNotNull(t.artist.ifBlank { null }, t.rights?.licence).joinToString(" • ")) { app.player.play(songs, i, "Free classical") } } }
