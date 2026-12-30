@@ -9,7 +9,9 @@ import kotlinx.serialization.encodeToString
 import java.io.File
 import java.time.*
 
-@Serializable data class Playlist(val id: String, val name: String, val tracks: List<Track> = emptyList(), val made: Long = 0, val about: String = "")
+@Serializable data class Playlist(val id: String, val name: String, val tracks: List<Track> = emptyList(), val made: Long = 0, val about: String = "", /** Brought from another service or a file. */ val imported: Boolean = false)
+/** Copies of one playlist that were put together, as they were before, so that it can be taken back. */
+@Serializable data class Combined(val into: String, val originals: List<Playlist>)
 @Serializable enum class Look { System, Dark, Black, Light }
 /** [file] begins the names of the five weights that travel with the app; without one the device's own font is used. The names are kept in the library file. */
 @Serializable enum class AppFont(val label: String, val about: String, val file: String? = null) {
@@ -57,6 +59,10 @@ data class LibraryData(
     val passed: List<Passed> = emptyList(),
     val masterRestore: MasterRestore? = null, val queueOnce: Boolean = false,
     val queuedSongs: List<Track> = emptyList(),
+    /** How the playlists stand in the library. */
+    val playlistGrid: Boolean = true, val playlistSort: Int = 0,
+    /** Copies left by older versions are put together once; [combined] keeps them until the user has seen it. */
+    val playlistsTidied: Boolean = false, val combined: List<Combined> = emptyList(),
 )
 @Serializable data class Downloaded(val track: Track, val file: String, val size: Long, val codec: String, val kbps: Int, val at: Long)
 /** One listening: short names, because there are many. */
@@ -82,6 +88,7 @@ class Library(private val dir: File, private val scope: CoroutineScope) {
     init {
         dir.mkdirs()
         _data = MutableStateFlow(read(file) ?: read(File(dir, "library.old")) ?: LibraryData()); spot = _data.value.queuePosition
+        if (!_data.value.playlistsTidied) change { d -> val (lists, put) = combineCopies(d.playlists); d.copy(playlists = lists, combined = d.combined + put, playlistsTidied = true) }
         Net.configureDns(_data.value.settings)
         scope.launch(Dispatchers.IO) {
             _history.value = runCatching { plays.useLines { l -> l.mapNotNull { runCatching { json.decodeFromString<Play>(it) }.getOrNull() }.toList() } }.getOrDefault(emptyList()).takeLast(60_000)
@@ -128,6 +135,10 @@ class Library(private val dir: File, private val scope: CoroutineScope) {
         if (after.settings.kiss && after.settings.motion)
             events.tryEmit(if (after.liked.firstOrNull()?.id == t.id) SongReaction.Like else SongReaction.Unlike)
     }
+    /** Takes the likes back from many songs at once, without a reaction for each. */
+    fun unlike(ids: Set<String>) = change { d -> d.copy(liked = d.liked.filter { it.id !in ids }) }
+    /** Puts likes back where they were in [before]; songs liked since then stay on top. */
+    fun relike(before: List<Track>) = change { d -> val had = before.mapTo(HashSet()) { it.id }; d.copy(liked = d.liked.filter { it.id !in had } + before) }
     fun isLiked(id: String) = data.value.liked.any { it.id == id }
     fun keep(c: Card) = change { d -> d.copy(saved = if (d.saved.any { it.id == c.id }) d.saved.filter { it.id != c.id } else listOf(c) + d.saved) }
     fun station(t: Track) = change { d -> d.copy(stations = if (d.stations.any { it.id == t.id }) d.stations.filter { it.id != t.id } else listOf(t) + d.stations) }
@@ -138,10 +149,15 @@ class Library(private val dir: File, private val scope: CoroutineScope) {
     }
     fun searched(q: String) = change { d -> d.copy(searches = (listOf(q) + d.searches.filter { !it.equals(q, true) }).take(20)) }
     fun forgetSearch(q: String?) = change { d -> d.copy(searches = if (q == null) emptyList() else d.searches - q) }
-    fun create(name: String, tracks: List<Track> = emptyList()): Playlist { val p = Playlist(java.util.UUID.randomUUID().toString(), name.trim().ifEmpty { "My playlist" }, tracks, System.currentTimeMillis()); change { it.copy(playlists = listOf(p) + it.playlists) }; return p }
+    fun create(name: String, tracks: List<Track> = emptyList(), imported: Boolean = false): Playlist { val p = Playlist(java.util.UUID.randomUUID().toString(), name.trim().ifEmpty { "My playlist" }, tracks, System.currentTimeMillis(), imported = imported); change { it.copy(playlists = listOf(p) + it.playlists) }; return p }
     fun playlist(id: String, f: (Playlist) -> Playlist) = change { d -> d.copy(playlists = d.playlists.map { if (it.id == id) f(it) else it }) }
     fun addTo(id: String, t: List<Track>) = playlist(id) { p -> val have = p.tracks.mapTo(HashSet()) { it.id }; p.copy(tracks = p.tracks + t.filter { it.id !in have }) }
-    fun delete(id: String) = change { d -> d.copy(playlists = d.playlists.filter { it.id != id }) }
+    fun delete(id: String) = delete(setOf(id))
+    /** Removes playlists, and saved ones from elsewhere, completely. */
+    fun delete(ids: Set<String>) = change { d -> d.copy(playlists = d.playlists.filter { it.id !in ids }, saved = d.saved.filter { it.id !in ids }, combined = d.combined.filter { it.into !in ids }) }
+    fun arrangePlaylists(grid: Boolean = data.value.playlistGrid, sort: Int = data.value.playlistSort) = change { it.copy(playlistGrid = grid, playlistSort = sort) }
+    fun keepCombined() = change { it.copy(combined = emptyList()) }
+    fun separateCombined() = change { d -> d.copy(playlists = separate(d.playlists, d.combined), combined = emptyList()) }
     fun downloaded(d: Downloaded) = change { it.copy(downloads = it.downloads + (d.track.id to d)) }
     fun waiting(l: List<Track>) = change { it.copy(waiting = l) }
     fun forgetDownload(id: String) = change { it.copy(downloads = it.downloads - id) }
@@ -186,10 +202,13 @@ class Library(private val dir: File, private val scope: CoroutineScope) {
     fun import(text: String): Int {
         val b = json.decodeFromString<Backup>(text); val o = b.library
         val before = data.value.let { it.liked.size + it.playlists.size + it.saved.size }
+        val here = data.value.playlists.mapTo(HashSet()) { it.id }
         change { d -> d.copy(
             liked = (d.liked + o.liked).distinctBy { it.id }, saved = (d.saved + o.saved).distinctBy { it.id }, stations = (d.stations + o.stations).distinctBy { it.id }, recent = (d.recent + o.recent).distinctBy { it.id }.take(200),
             playlists = d.playlists.map { p -> o.playlists.firstOrNull { it.id == p.id }?.let { q -> p.copy(tracks = (p.tracks + q.tracks).distinctBy { it.id }) } ?: p } + o.playlists.filter { q -> d.playlists.none { it.id == q.id } },
             curves = (d.curves + o.curves).distinctBy { it.name }, sounds = (d.sounds + o.sounds).distinctBy { it.name }, sound = o.sound, settings = o.settings.copy(musicFolders = d.settings.musicFolders, chosenFoldersOnly = d.settings.chosenFoldersOnly, downloadPlace = d.settings.downloadPlace, volume = d.settings.volume, homeSound = d.settings.homeSound, dns = d.settings.dns), hidden = d.hidden + o.hidden) }
+        // An older backup may bring its copies along.
+        change { d -> val (lists, put) = combineCopies(d.playlists) { it.id !in here }; d.copy(playlists = lists, combined = d.combined + put) }
         // Importing a backup never opts this device into a third-party resolver.
         Net.configureDns(_data.value.settings)
         val have = history.value.mapTo(HashSet()) { it.t }; val add = b.plays.filter { it.t !in have }
@@ -200,17 +219,48 @@ class Library(private val dir: File, private val scope: CoroutineScope) {
 
 internal fun songCount(size: Int) = if (size == 1) "1 song" else "$size songs"
 
+/** Older versions saved a searched queue under the name "Search": it is called after its first song. */
+internal fun playlistTitle(list: Playlist): String = if (list.name.trim().equals("Search", true))
+    list.tracks.firstOrNull()?.title?.takeIf { it.isNotBlank() }?.plus(" mix") ?: "Saved mix" else list.name
+
+/** The same playlist saved twice: one name, and the same beginning or at least half of the shorter one in common. */
+internal fun isCopy(a: Playlist, b: Playlist): Boolean {
+    if (a.tracks.isEmpty() || b.tracks.isEmpty() || !playlistTitle(a).trim().equals(playlistTitle(b).trim(), true)) return false
+    if (a.tracks[0].id == b.tracks[0].id) return true
+    val x = a.tracks.mapTo(HashSet()) { it.id }; val y = b.tracks.mapTo(HashSet()) { it.id }
+    return x.count { it in y } * 2 >= minOf(x.size, y.size)
+}
+
+/** Puts copies together into the longest of them. Every song of every copy is kept. [fresh]: only groups with such a list are touched. */
+internal fun combineCopies(lists: List<Playlist>, fresh: (Playlist) -> Boolean = { true }): Pair<List<Playlist>, List<Combined>> {
+    val groups = ArrayList<MutableList<Playlist>>()
+    for (l in lists) (groups.firstOrNull { g -> g.any { isCopy(it, l) } } ?: ArrayList<Playlist>().also { groups += it }) += l
+    val put = ArrayList<Combined>()
+    val out = groups.flatMap { g ->
+        if (g.size == 1 || g.none(fresh)) return@flatMap g
+        val base = g.maxBy { it.tracks.size }; val have = base.tracks.mapTo(HashSet()) { it.id }
+        put += Combined(base.id, g.toList())
+        listOf(base.copy(name = playlistTitle(base), tracks = base.tracks + (g - base).flatMap { it.tracks }.filter { have.add(it.id) },
+            made = g.maxOf { it.made }, about = base.about.ifBlank { g.firstOrNull { it.about.isNotBlank() }?.about.orEmpty() }, imported = g.any { it.imported }))
+    }
+    return out to put
+}
+/** The way back. Songs that were added to the combined playlist since then stay in it. */
+internal fun separate(lists: List<Playlist>, put: List<Combined>): List<Playlist> = lists.flatMap { l ->
+    val c = put.lastOrNull { it.into == l.id } ?: return@flatMap listOf(l)
+    val had = c.originals.flatMapTo(HashSet()) { o -> o.tracks.map { it.id } }
+    c.originals.map { o -> if (o.id == l.id) o.copy(tracks = o.tracks + l.tracks.filter { it.id !in had }) else o }
+}
+
 // Presentation only. Old queues keep their identifiers, contents and editable names.
 internal fun playlistTitles(lists: List<Playlist>): Map<String, String> {
     val used = hashSetOf<String>()
     val sequence = hashMapOf<String, Int>()
     return lists.associate { list ->
-        val base = if (list.name.trim().equals("Search", true))
-            list.tracks.firstOrNull()?.title?.takeIf { it.isNotBlank() }?.plus(" mix") ?: "Saved mix"
-        else list.name
+        val base = playlistTitle(list)
         var n = sequence[base] ?: 1
         var name = base
-        while (!used.add(name.lowercase())) { n++; name = "($n) $base" }
+        while (!used.add(name.lowercase())) { n++; name = "$base ($n)" }
         sequence[base] = n
         list.id to name
     }
