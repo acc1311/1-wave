@@ -25,6 +25,7 @@ import androidx.compose.foundation.interaction.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -145,7 +146,7 @@ fun main(args: Array<String>) {
             val closeWindow: () -> Unit = { quit() }
         val custom = remember { life == 0 && System.getenv("ONEWAVE_NATIVE_FRAME") != "1" && !System.getProperty("os.name").startsWith("Mac") }
         Window(closeWindow, st, shown, title, Mark, undecorated = custom, onKeyEvent = { app.nav.keys?.invoke(it) == true }) {
-                val look by remember { app.library.data.map { it.settings.look }.distinctUntilChanged() }.collectAsState(app.library.data.value.settings.look); val night = when (look) { Look.System -> androidx.compose.foundation.isSystemInDarkTheme(); Look.Light -> false; else -> true }
+                val look by remember { app.library.data.map { it.settings.look }.distinctUntilChanged() }.collectAsState(app.library.data.value.settings.look); val night = look.night(androidx.compose.foundation.isSystemInDarkTheme()); val frame = remember(look, night) { themePaint(look, night, false, null) }
                 if (!custom) LaunchedEffect(night) { bar(window, night) }
                 LaunchedEffect(Unit) {
                     if (starting != null) {
@@ -156,9 +157,9 @@ fun main(args: Array<String>) {
                 LaunchedEffect(Unit) { desk.window = window; MediaKeys.raise = { front() }; MediaKeys.quit = { quit() }; if (life == 0 && ends == 0) MediaKeys.panel(app, window); window.minimumSize = java.awt.Dimension(420, 560); while (true) { val t = withContext(Dispatchers.IO) { if (word.exists()) runCatching { word.readText() }.getOrDefault("").also { word.delete() } else null }; if (t != null) { front(); if (t.isNotBlank() && t != "show") app.link(t) }; delay(700) } }
                 // As on a phone: where pictures keep coming too late while the player is open, only what lies behind is painted more simply.
                 LaunchedEffect(Unit) { snapshotFlow { shown && app.nav.open && playing && !st.isMinimized }.collectLatest { on -> if (on && !app.light) { delay(1500); var last = withFrameNanos { it }; var n = 0; var late = 0; while (!app.light) withFrameNanos { t -> n++; if (t - last > 34_000_000) late++; last = t; if (n >= 180) { if (late >= 45) app.light = true; n = 0; late = 0 } } } } }
-                CompositionLocalProvider(androidx.compose.ui.platform.LocalPlatformPrefetchScheduler provides Ahead, LocalAwake provides (shown && !st.isMinimized)) {
+                CompositionLocalProvider(androidx.compose.ui.platform.LocalPlatformPrefetchScheduler provides Ahead, LocalAwake provides (shown && !st.isMinimized), LocalPaint provides frame) {
                 Column(Modifier.fillMaxSize()) {
-                    if (custom && st.placement != WindowPlacement.Fullscreen) WaveTitle(st, title, night, closeWindow)
+                    if (custom && st.placement != WindowPlacement.Fullscreen) WaveTitle(st, title, night, appTypeface(app, app.library.data.collectAsState().value.settings.appFont), closeWindow)
                     Box(Modifier.fillMaxWidth().weight(1f)) { BbmApp(app) }
                 }
             }
@@ -213,61 +214,3 @@ private fun keys(app: Bbm, e: KeyEvent, close: () -> Unit, large: () -> Unit): B
 private fun bar(w: java.awt.Window, night: Boolean) { if (!Desk.windows) return
     runCatching { val on = com.sun.jna.ptr.IntByReference(if (night) 1 else 0); val h = com.sun.jna.platform.win32.WinDef.HWND(com.sun.jna.Native.getComponentPointer(w)); com.sun.jna.NativeLibrary.getInstance("dwmapi").getFunction("DwmSetWindowAttribute").invokeInt(arrayOf(h, 20, on.pointer, 4)) } }
 
-@Composable
-@OptIn(ExperimentalComposeUiApi::class, InternalComposeUiApi::class)
-private fun WindowScope.WaveTitle(state: WindowState, title: String, dark: Boolean, close: () -> Unit) {
-    val enlarged = state.placement == WindowPlacement.Maximized
-    val toggle = { state.placement = if (state.placement == WindowPlacement.Maximized)
-        WindowPlacement.Floating else WindowPlacement.Maximized }
-    val ink = if (dark) Color(0xFFECEAF1) else Color(0xFF2B2931)
-    Column(Modifier.background(if (dark) Color(0xFF1C1B20) else Color(0xFFF7F6FA))) {
-        Row(Modifier.fillMaxWidth().height(40.dp).padding(horizontal = 8.dp),
-            verticalAlignment = Alignment.CenterVertically) {
-            Spacer(Modifier.width(108.dp))
-            WindowDraggableArea(Modifier.weight(1f).fillMaxHeight()) {
-                Box(Modifier.fillMaxSize().pointerInput(state) {
-                    awaitEachGesture {
-                        val down = awaitFirstDown(requireUnconsumed = false)
-                        if (down.type == PointerType.Mouse &&
-                            (currentEvent.awtEventOrNull as? java.awt.event.MouseEvent)?.let {
-                                it.button == java.awt.event.MouseEvent.BUTTON1 && it.clickCount == 2
-                            } == true) toggle()
-                    }
-                }, contentAlignment = Alignment.Center) {
-                    BasicText(title, style = TextStyle(color = ink, fontSize = 13.sp,
-                        fontWeight = FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-            }
-            Row(Modifier.width(108.dp).height(34.dp)
-                .background(ink.copy(alpha = .055f), CircleShape)
-                .border(1.dp, ink.copy(alpha = .15f), CircleShape),
-                horizontalArrangement = Arrangement.SpaceEvenly,
-                verticalAlignment = Alignment.CenterVertically) {
-                WindowLight("Minimise", Color(0xFFFFC851), "\u2212") { state.isMinimized = true }
-                WindowLight(if (enlarged) "Restore" else "Maximise", Color(0xFF54D991),
-                    if (enlarged) "\u29C9" else "\u25A1", toggle)
-                WindowLight("Close", Color(0xFFFF6964), "\u00D7", close)
-            }
-        }
-        Spacer(Modifier.fillMaxWidth().height(1.dp).background(ink.copy(alpha = .09f)))
-    }
-}
-
-@Composable
-private fun WindowLight(label: String, tint: Color, symbol: String, action: () -> Unit) {
-    val source = remember { MutableInteractionSource() }
-    val hover by source.collectIsHoveredAsState()
-    val focused by source.collectIsFocusedAsState()
-    val pressed by source.collectIsPressedAsState()
-    Box(Modifier.size(32.dp).semantics { contentDescription = label }
-        .clickable(source, indication = null, role = Role.Button, onClick = action),
-        contentAlignment = Alignment.Center) {
-        Box(Modifier.size(if (focused || hover) 21.dp else 18.dp)
-            .background(if (pressed) tint.copy(alpha = .65f) else tint, CircleShape)
-            .border(1.dp, Color.Black.copy(alpha = .15f), CircleShape),
-            contentAlignment = Alignment.Center) {
-            BasicText(symbol, style = TextStyle(fontSize = 12.sp, lineHeight = 13.sp,
-                fontWeight = FontWeight.Bold, color = Color.Black.copy(alpha = if (hover || focused) .95f else .64f)))
-        }
-    }
-}
