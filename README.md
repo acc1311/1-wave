@@ -40,15 +40,15 @@ Frosted glass, soft colour that follows your music, and one calm design on every
 </tr>
 </table>
 
-### 1-wave 2.0.17 on Windows and Linux
+### 1-wave 2.0.20 on Windows and Linux
 
 <table>
 <tr>
-<td width="50%" valign="top" align="center"><strong>Home Good night</strong><br><br><img src="docs/images/desktop-home-2016.png" width="100%" alt="1-wave 2.0.16 desktop Home Good night"></td>
-<td width="50%" valign="top" align="center"><strong>Search Honey Singh</strong><br><br><img src="docs/images/desktop-search-2016.png" width="100%" alt="1-wave 2.0.16 desktop Search Honey Singh"></td>
+<td width="50%" valign="top" align="center"><strong>Home · 2.0.20</strong><br><br><img src="docs/images/Screenshot_2026-12-30_174635.png" width="100%" alt="1-wave 2.0.20 desktop Home"></td>
+<td width="50%" valign="top" align="center"><strong>Search · 2.0.20</strong><br><br><img src="docs/images/Screenshot_2026-12-30_174824.png" width="100%" alt="1-wave 2.0.20 desktop Search"></td>
 </tr>
 <tr>
-<td width="50%" valign="top" align="center"><strong>About Version 2.0.16</strong><br><br><img src="docs/images/desktop-about-2016.png" width="100%" alt="1-wave 2.0.16 desktop About Version 2.0.16"></td>
+<td width="50%" valign="top" align="center"><strong>Lyrics · 2.0.20</strong><br><br><img src="docs/images/Screenshot_2026-12-30_174837.png" width="100%" alt="1-wave 2.0.20 desktop Lyrics"></td><td width="50%" valign="top" align="center"><strong>Artists · 2.0.20</strong><br><br><img src="docs/images/Screenshot_2026-12-30_174856.png" width="100%" alt="1-wave 2.0.20 desktop Artists"></td></tr><tr><td width="50%" valign="top" align="center"><strong>About Version 2.0.20</strong><br><br><img src="docs/images/Screenshot_2026-12-30_174914.png" width="100%" alt="1-wave 2.0.20 desktop About Version 2.0.20"></td>
 <td width="50%" valign="top" align="center"></td>
 </tr>
 </table>
