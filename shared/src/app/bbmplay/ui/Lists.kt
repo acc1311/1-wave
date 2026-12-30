@@ -252,7 +252,7 @@ internal fun findQueued(songs: List<Track>, q: String): List<Int> { val s = q.tr
 // ---- liked songs
 private val likedSorts = listOf("Newest", "Title", "Artist", "Album")
 @Composable internal fun LikedSongs() {
-    val app = LocalApp.current; val d by app.library.data.collectAsState(); val l = d.liked; val p = paint; val menu = LocalMenu.current; val tv = LocalForm.current == Form.Tv; val name = "Liked songs"
+    val app = LocalApp.current; val d by app.library.data.collectAsState(); val l = d.liked; val p = paint; val menu = LocalMenu.current; val tv = LocalForm.current == Form.Tv; val phone = LocalForm.current == Form.Phone; val name = "Liked songs"
     var sort by rememberSaveable { mutableIntStateOf(0) }; var find by rememberSaveable { mutableStateOf("") }; var finding by rememberSaveable { mutableStateOf(false) }
     val picks = remember { SongPicks() }; OnBack(picks.active) { picks.clear() }; OnBack(!picks.active && finding) { finding = false; find = "" }
     // What was unliked a moment ago, with the list as it was.
@@ -264,13 +264,15 @@ private val likedSorts = listOf("Newest", "Title", "Artist", "Album")
         if (l.all { it.id in d.downloads }) null else QuickAct(Icons.Rounded.Download, "Download all") { app.downloads.add(l) }, if (tv) null else QuickAct(Icons.Rounded.IosShare, "Export playlist", stays = true) { menu(exportMenu(app, name, shown)) },
         QuickAct(Icons.Rounded.FavoriteBorder, "Unlike all songs", stays = true) { menu(Menu.Ask("Unlike all ${songCount(l.size)}?", "Liked songs will be empty. Your playlists and downloads stay as they are.", "Unlike all") { unlike(l.mapTo(HashSet()) { it.id }) }) }))
     Box(Modifier.fillMaxSize()) {
-        Rows(Modifier.fillMaxSize().sweep { if (it < 0 && !picks.active) app.nav.back() else false }, contentPadding = roomy(picks.active)) {
+        Rows(Modifier.fillMaxSize().sweep { step -> if (picks.active) false else if (sort + step in likedSorts.indices && l.isNotEmpty()) { sort += step; true } else if (step < 0) app.nav.back() else false }, contentPadding = roomy(picks.active)) {
             item(key = "head") { Column {
                 PageTop(name, sub = if (l.isEmpty()) null else span(l)) { if (l.isNotEmpty()) RoundB(Icons.Rounded.MoreHoriz, "Options for liked songs", 44.dp, 24.dp) { menu(options()) } }
                 if (l.isNotEmpty()) Row(Modifier.fillMaxWidth().padding(start = side(), end = side() - 6.dp, top = 6.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Pill("Play", Icons.Rounded.PlayArrow, true, true) { if (shown.isNotEmpty()) app.player.play(shown, 0, name) }; Spacer(Modifier.width(8.dp)); RoundB(Icons.Rounded.Shuffle, "Shuffle", 48.dp, 22.dp, fill = p.text.copy(.09f)) { if (shown.isNotEmpty()) app.player.play(shown, 0, name, shuffle = true) }
                     Spacer(Modifier.weight(1f)); if (l.size > 8 && !tv) RoundB(Icons.Rounded.Search, "Find in liked songs", 46.dp, 21.dp) { finding = !finding; find = "" }
-                    RoundB(Icons.Rounded.Sort, "Sort: ${likedSorts[sort]}", 46.dp, 21.dp) { menu(Menu.Pick("Sort liked songs", likedSorts, sort) { sort = it }) }; RoundB(Icons.Rounded.Checklist, "Select songs", 46.dp, 22.dp) { if (picks.active) picks.clear() else picks.active = true } }
+                    if (!phone) RoundB(Icons.Rounded.Sort, "Sort: ${likedSorts[sort]}", 46.dp, 21.dp) { menu(Menu.Pick("Sort liked songs", likedSorts, sort) { sort = it }) }; RoundB(Icons.Rounded.Checklist, "Select songs", 46.dp, 22.dp) { if (picks.active) picks.clear() else picks.active = true } }
+                // A phone changes the order with a sweep too, so the order stays in sight there.
+                if (phone && l.isNotEmpty()) Segments(likedSorts, sort, Modifier.padding(horizontal = side(), vertical = 4.dp).fillMaxWidth(), 36.dp) { sort = it }
                 if (finding && l.isNotEmpty()) Field(find, "Find", Modifier.fillMaxWidth().widthIn(max = 760.dp).padding(horizontal = side(), vertical = 6.dp)) { find = it }
                 before?.let { b -> Notice("${songCount(gone)} unliked", null, "Undo", { app.library.relike(b); before = null }, "OK") { before = null } }
             } }
