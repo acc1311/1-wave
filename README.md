@@ -85,6 +85,9 @@ Double-tap the artwork to skip 10 seconds, fold the phone dock as you scroll, an
 - Lyrics that follow the voice, with a search for every line
 - Endless stations, sleep timer, downloads with cover and lyrics inside the file
 - Android Auto, widget, small floating player, voice search
+- Automix that joins songs beat on beat, and a part of a song repeated for practice
+- Lyrics translated line by line, in Latin letters for many scripts, or shared as a picture
+- Liked songs downloaded by themselves, talking in music videos skipped, optional ListenBrainz history, HTTP and SOCKS5 proxy
 - Updates from inside the app, each checked before it is installed
 
 ## What to know
@@ -101,6 +104,8 @@ JDK 21 and, for Android, the Android SDK.
 ./gradlew :android:assemblePhoneRelease :android:assembleTvRelease
 ./gradlew -Pdesktop :desktop:run
 ```
+
+Skipped parts come from [SponsorBlock](https://sponsor.ajay.app), whose data is under CC BY-NC-SA 4.0.
 
 Licence: [GPL-3.0](LICENSE). The licences of the building blocks are in [licences/LICENCES.txt](licences/LICENCES.txt).
 

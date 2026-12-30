@@ -28,6 +28,9 @@ MIT License
   SLF4J, Copyright (c) 2004-2026 QOS.ch Sarl
   AutoEq, whose measured corrections are loaded on request, Copyright (c) 2018-2026 Jaakko Pasanen
 
+Data that is asked for while the app runs, Creative Commons BY-NC-SA 4.0
+  SponsorBlock (https://sponsor.ajay.app), the marks for talking in music videos, by Ajay Ramachandran and its contributors
+
 BSD 3-Clause License
   Protocol Buffers, Copyright 2008 Google Inc.
   Skia, Copyright (c) 2011 Google Inc.

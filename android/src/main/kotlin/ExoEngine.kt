@@ -100,6 +100,9 @@ class ExoEngine(private val c: Context, private val cache: SongCache, private va
     /** Past the phone's mixer only one song can play at a time: none fade into each other there. */
     private val fade get() = if (deck.pure && exact.to != null) 0 else sound.crossfade
 
+    /** The place found for going over into the next song; none past the phone's mixer. */
+    private val mix get() = after?.mix?.takeIf { Automix.allowed(sound) && !(deck.pure && exact.to != null) }
+
     private inner class Deck(val pure: Boolean) : androidx.media3.common.Player.Listener {
         val studio = StudioProcessor(!tv); private val sonic = SonicAudioProcessor(); private val quiet = SilenceSkippingAudioProcessor(800_000L, 0.2f, 1_200_000L, 5, 250.toShort()); var mine: Playable? = null; var next: Playable? = null; var ended = false
         private val sink = DefaultAudioSink.Builder(c).apply { if (pure) setEnableFloatOutput(true).setAudioProcessors(emptyArray()).setAudioTrackProvider(exact) else setAudioProcessorChain(object : androidx.media3.common.audio.AudioProcessorChain {
@@ -178,12 +181,13 @@ class ExoEngine(private val c: Context, private val cache: SongCache, private va
         // queue choice until A has been retired, even if C is already cached.
         if (fadeMs == 0L) stageNext()
     }
+    override fun whole(p: Playable): Decoded? { val u = p.stream.url; if (p.stream.hls || p.track.live || u.startsWith("any:")) return null; return runCatching { decoded(if (p.stream.local) u else cache.finished(key(p.track))?.path ?: return null) }.getOrNull() }
     private fun stageNext() {
         val p = after
         val pure = p != null && sound.pure && p.track.lossless
         // Songs that fade into each other need the second player, all others follow without a gap in the first.
         if (p != null && pure != deck.pure && exact.to != null) { deck.follow(null); after = null; return } // it opens when this one has ended: the DAC takes one sound at a time
-        if (p != null && (fade > 0 && now?.track?.live != true || pure != deck.pure)) { deck.follow(null); val o = other?.takeIf { it.pure == pure } ?: run { other?.close(); Deck(pure).also { other = it } }; o.exo.volume = 0f; o.load(p, 0, false) } else deck.follow(if (now?.stream?.local == true && now?.track?.source == Source.File) p else null)
+        if (p != null && ((fade > 0 || mix != null) && now?.track?.live != true || pure != deck.pure)) { deck.follow(null); val o = other?.takeIf { it.pure == pure } ?: run { other?.close(); Deck(pure).also { other = it } }; o.exo.volume = 0f; o.load(p, mix?.inMs ?: 0, false) } else deck.follow(if (now?.stream?.local == true && now?.track?.source == Source.File) p else null)
     }
     private fun finishFade() {
         if (fadeMs == 0L) return
@@ -203,11 +207,12 @@ class ExoEngine(private val c: Context, private val cache: SongCache, private va
     private val beat = Runnable { tick() }
     private fun tick() {
         main.removeCallbacks(beat); if (!want) return
-        val a = after; val o = other; val left = (now?.track?.expectedEnd(durationMs) ?: durationMs) - positionMs; val f = fade * 1000L
+        val a = after; val o = other; val left = (now?.track?.expectedEnd(durationMs) ?: durationMs) - positionMs; val f = fade * 1000L; val m = mix
         if (fadeMs > 0 && o != null) { val x = ((android.os.SystemClock.elapsedRealtime() - fadeFrom).toFloat() / fadeMs).coerceIn(0f, 1f); deck.exo.volume = gain * duck * sin(x * PI.toFloat() / 2); o.exo.volume = gain * duck * cos(x * PI.toFloat() / 2); if (x >= 1f) finishFade() }
         else if (a != null && o != null && o.mine === a && durationMs > 0) { val span = if (durationMs > f * 3) f else 0L
-            if (want && deck.exo.isPlaying && left in 0L..max(span, 60) && o.exo.playbackState == androidx.media3.common.Player.STATE_READY) swap(max(span, 40)) }
-        main.postDelayed(beat, if (fadeMs > 0 || left < f + 1500) 25 else 300)
+            if (m != null) { if (want && deck.exo.isPlaying && positionMs >= m.outMs && o.exo.playbackState == androidx.media3.common.Player.STATE_READY) swap(m.fadeMs) }
+            else if (want && deck.exo.isPlaying && left in 0L..max(span, 60) && o.exo.playbackState == androidx.media3.common.Player.STATE_READY) swap(max(span, 40)) }
+        main.postDelayed(beat, if (fadeMs > 0 || left < f + 1500 || m != null && positionMs > m.outMs - 1500) 25 else 300)
     }
     override fun play() { if (now == null) return; if (!focus()) return; want = true; if (deck.exo.playbackState == androidx.media3.common.Player.STATE_IDLE) deck.exo.prepare(); deck.exo.playWhenReady = true; if (fadeMs > 0) other?.exo?.playWhenReady = true; tick(); listener?.changed() }
     override fun pause() { want = false; paused = false; hold(); listener?.changed() }

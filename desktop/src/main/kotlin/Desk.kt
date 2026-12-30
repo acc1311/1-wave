@@ -45,6 +45,9 @@ class Desk(override val dir: File = home(), override val cache: File = cacheHome
     override fun badge() = Badge
     override fun share(title: String, text: String) { copy(text.lines().last()); said?.invoke("Link copied") }
     var said: ((String) -> Unit)? = null
+    private fun png(b: androidx.compose.ui.graphics.ImageBitmap) = org.jetbrains.skia.Image.makeFromBitmap(b.asSkiaBitmap()).encodeToData(org.jetbrains.skia.EncodedImageFormat.PNG)!!.bytes
+    override fun sharePicture(name: String, picture: androidx.compose.ui.graphics.ImageBitmap, done: (Boolean) -> Unit) { val f = ask("Save", FileDialog.SAVE, name) ?: return; done(runCatching { f.writeBytes(png(picture)) }.isSuccess) }
+    override fun copyPicture(picture: androidx.compose.ui.graphics.ImageBitmap) = runCatching { val i = javax.imageio.ImageIO.read(png(picture).inputStream()); Toolkit.getDefaultToolkit().systemClipboard.setContents(object : java.awt.datatransfer.Transferable { override fun getTransferDataFlavors() = arrayOf(java.awt.datatransfer.DataFlavor.imageFlavor); override fun isDataFlavorSupported(f: java.awt.datatransfer.DataFlavor) = f == java.awt.datatransfer.DataFlavor.imageFlavor; override fun getTransferData(f: java.awt.datatransfer.DataFlavor): Any = if (isDataFlavorSupported(f)) i else throw java.awt.datatransfer.UnsupportedFlavorException(f) }, null) }.isSuccess
     override fun copy(text: String) { runCatching { Toolkit.getDefaultToolkit().systemClipboard.setContents(StringSelection(text), null) } }
     private fun ask(title: String, mode: Int, name: String? = null): File? { val d = FileDialog(window, title, mode); d.file = name; d.isVisible = true; return d.file?.let { File(d.directory, it) } }
     override fun pickText(done: (String) -> Unit) { ask("Open", FileDialog.LOAD)?.let { f -> if (f.length() < 64 shl 20) runCatching { f.readText() }.onSuccess(done) } }
@@ -96,7 +99,7 @@ class Desk(override val dir: File = home(), override val cache: File = cacheHome
     private val once = Mutex()
     override suspend fun second(id: String): List<Stream> = withContext(Dispatchers.IO) {
         val exe = once.withLock { reader() } ?: return@withContext emptyList()
-        val p = ProcessBuilder(exe.path, "--dump-single-json", "--no-playlist", "--no-warnings", "https://www.youtube.com/watch?v=$id").redirectError(ProcessBuilder.Redirect.DISCARD).start()
+        val p = ProcessBuilder(exe.path, "--dump-single-json", "--no-playlist", "--no-warnings", "https://www.youtube.com/watch?v=$id").redirectError(ProcessBuilder.Redirect.DISCARD).apply { Net.proxy?.let { x -> listOf("http_proxy", "https_proxy").forEach { k -> environment()[k] = x.full } } }.start()
         val out = try { runInterruptible { p.inputStream.bufferedReader().readText() } } finally { p.destroy() }
         parseReader(out)
     }
