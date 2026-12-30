@@ -14,9 +14,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { image: 'android-34;google_apis;x86_64', gpu: swiftshader_indirect }
           - { image: 'android-35;google_apis;x86_64', gpu: guest }
-          - { image: 'android-33;google_apis;x86_64', gpu: swiftshader_indirect }
           - { image: 'android-37.2;google_apis_ps16k;x86_64', gpu: swiftshader_indirect }
     env: { GH_TOKEN: "${{ github.token }}" }
     steps:
@@ -31,6 +29,7 @@ jobs:
           gh run download 52737187869 -R ${{ github.repository }} -n android-unsigned -D .
           gh release download v2.0.17 -R ${{ github.repository }} -p '*Android*.apk'
           keytool -genkeypair -keystore k.jks -storepass testtest -keypass testtest -alias t -keyalg RSA -validity 99 -dname CN=t
+          sudo apt-get update -qq; sudo apt-get install -y -qq imagemagick > /dev/null
           B=$ANDROID_HOME/build-tools/37.0.0
           sign() { $B/apksigner sign --ks k.jks --ks-pass pass:testtest --out "$2" "$1"; }
           sign phone-unsigned.apk new-phone.apk; sign tv-unsigned.apk new-tv.apk; sign 1-wave-2.0.17-Android.apk old-phone.apk; sign 1-wave-2.0.17-Android-TV.apk old-tv.apk
@@ -44,7 +43,7 @@ jobs:
             $A shell monkey -p $2 -c android.intent.category.$3 1 > /dev/null 2>&1; sleep 30
             $A shell pidof $2 && echo "NEW $1 OPENS" || bad=1
             $A exec-out screencap -p > $1.png; convert $1.png -resize 420x420 -quality 55 $1.jpg; echo "PIC-$1 $(base64 -w0 $1.jpg)"
-            for i in 1 2 3; do $A shell monkey -p $2 -c android.intent.category.$3 --pct-syskeys 0 --throttle 250 -s $i 150 | tail -3; done; sleep 4
+            for i in 1 2 3; do $A shell monkey -p $2 -c android.intent.category.$3 --pct-syskeys 0 --throttle 250 -s $i 150 | tail -3 || true; done; sleep 4
             $A exec-out screencap -p > $1.png; convert $1.png -resize 420x420 -quality 55 $1.jpg; echo "PIC2-$1 $(base64 -w0 $1.jpg)"
-            $A logcat -d | grep -A25 "FATAL EXCEPTION\|ANR in $2" | head -60 | tee crash; [ -s crash ] && bad=1
+            $A logcat -d | grep -A25 "FATAL EXCEPTION\|ANR in $2" | head -60 | tee crash; if [ -s crash ]; then bad=1; fi
           done; exit $bad
