@@ -69,7 +69,7 @@ Double-tap the artwork to skip 10 seconds, fold the phone dock as you scroll, an
 - Free albums in FLAC under Creative Commons licences, and free classical recordings from Wikimedia Commons, each with its licence and maker
 - 50,000 radio stations, some of them lossless
 - Music files on your device, and your own Navidrome or Subsonic server
-- Playlists brought over by link from Spotify, Apple Music, Deezer, Tidal, JioSaavn and YouTube
+- Playlists and liked songs brought over from Spotify, Apple Music and YouTube Music with the file each service gives its users, and public playlists by link from YouTube Music, Deezer, Tidal, JioSaavn and Gaana. No password needed; unsure matches are shown for checking
 
 ## Sound
 

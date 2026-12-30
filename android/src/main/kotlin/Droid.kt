@@ -63,6 +63,16 @@ class BbmApplication : Application() {
 class MainActivity : ComponentActivity() {
     private val app get() = (application as BbmApplication).bbm; private val droid get() = (application as BbmApplication).droid
     private var textDone: ((String) -> Unit)? = null; private var saving: Pair<String, (Boolean) -> Unit>? = null; private var heard: ((String) -> Unit)? = null; private var allowed: CompletableDeferred<Boolean>? = null
+    private var fileDone: ((Picked) -> Unit)? = null
+    private val pickAny = registerForActivityResult(ActivityResultContracts.OpenDocument()) { u ->
+        val f = fileDone; fileDone = null
+        if (u != null && f != null) app.scope.launch {
+            val from = applicationContext.contentResolver
+            val name = withContext(Dispatchers.IO) { runCatching { from.query(u, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { if (it.moveToFirst()) it.getString(0) else null } }.getOrNull() }
+            f(Picked(name ?: "Imported songs") { from.openInputStream(u) ?: throw java.io.IOException("This file can't be opened") })
+        }
+    }
+    fun openFile(f: (Picked) -> Unit) { fileDone = f; runCatching { pickAny.launch(arrayOf("*/*")) }.onFailure { fileDone = null; app.say("No file picker on this device") } }
     private val pick = registerForActivityResult(ActivityResultContracts.OpenDocument()) { u ->
         val f = textDone
         textDone = null
@@ -230,6 +240,7 @@ class Droid(private val c: Context) : Platform, CarOptions {
     override fun share(title: String, text: String) { go(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text), title)) }
     override fun copy(text: String) { c.getSystemService(ClipboardManager::class.java)?.setPrimaryClip(ClipData.newPlainText("1-wave", text)) }
     override fun pickText(done: (String) -> Unit) { activity?.open(done) }
+    override fun pickFile(done: (Picked) -> Unit) { activity?.openFile(done) }
     override fun saveText(name: String, text: String, done: (Boolean) -> Unit) { activity?.write(name, text, done) }
     override fun pickFolder(done: (String) -> Unit) { activity?.folder(done) }
     override val floats = !BuildConfig.TV && c.packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)

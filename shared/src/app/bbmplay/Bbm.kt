@@ -50,6 +50,8 @@ interface Platform {
     fun share(title: String, text: String)
     fun copy(text: String)
     fun pickText(done: (String) -> Unit)
+    /** Any file, an archive too, opened only when it is read. */
+    fun pickFile(done: (Picked) -> Unit) = pickText { t -> done(Picked("Imported songs.txt") { t.byteInputStream() }) }
     fun saveText(name: String, text: String, done: (Boolean) -> Unit)
     fun pickFolder(done: (String) -> Unit) {}
     fun listen(done: (String) -> Unit) {}
@@ -111,6 +113,16 @@ class Bbm(val platform: Platform) {
     val engine = platform.engine(songs, streams::key)
     val player = Player(engine, scope, library, streams::of)
     val downloads = Downloads(this)
+    val importer = Importer(scope, File(platform.dir, "import.json"), library, YtMusic::candidates, YtMusic::track, ::wholeList, ::ownFlac)
+    private suspend fun wholeList(card: Card, found: (Int) -> Unit): app.bbmplay.data.Collection {
+        val c = YtMusic.collection(card); val all = c.tracks.toMutableList(); val seen = HashSet<String>(); var n = c.next
+        while (all.size < PlaylistFiles.LIMIT) { val token = n ?: break; if (!seen.add(token)) break; found(all.size); val (more, next) = YtMusic.collectionMore(token); all += more; n = next; if (more.isEmpty()) break }
+        return c.copy(tracks = all, next = n)
+    }
+    private suspend fun ownFlac(): (Import.Wanted) -> Track? {
+        val local = withContext(Dispatchers.IO) { platform.ownMusic(library.data.value.settings).filter { it.flac || it.id.endsWith(".flac", true) }.groupBy { Import.matchKey(it.title, it.artist) } }
+        return { w -> local[Import.matchKey(w.title, w.artist)]?.firstNotNullOfOrNull { t -> if (w.seconds > 0 && t.seconds > 0 && kotlin.math.abs(w.seconds - t.seconds) > 4) null else platform.localFlac(t.id)?.let { t.copy(quality = it) } } }
+    }
     /** The window has come in once; and it is on its way out. */
     /** Where the cover of the player stands on the screen: the floating window grows out of it. */
     var coverAt by mutableStateOf<IntArray?>(null)
@@ -350,6 +362,8 @@ sealed interface Page {
     data object Licences : Page
     data object About : Page
     data class ImportPage(val link: String = "") : Page
+    /** One song of an import, to be found by hand. */
+    data class ImportSong(val want: Import.Wanted) : Page
 }
 val Tabs = listOf(Page.Home, Page.Explore, Page.Mine)
 

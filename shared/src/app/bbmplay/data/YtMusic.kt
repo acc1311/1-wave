@@ -286,27 +286,16 @@ object YtMusic {
         return Results(null, entries(c["contents"]), token(c))
     }
 
-    private fun flat(s: String) = s.lowercase().replace(Regex("\\(.*?\\)|\\[.*?]|feat\\.?.*$|- .*$"), "").filter { it.isLetterOrDigit() }
+    private fun flat(s: String) = s.lowercase().replace(Regex("\\(.*?\\)|\\[.*?]|\\bfeat\\b\\.?.*$|- .*$"), "").filter { it.isLetterOrDigit() }
     /** The official song behind a file that lacks its cover or its names. Only when title, singer and length all agree: no cover is better than a wrong one. */
     suspend fun sure(t: Track): Track? { val x = flat(t.title); if (x.length < 2 || t.seconds < 20) return null; val a = flat(t.artists.firstOrNull()?.name.orEmpty()); val f = match(t.title, t.artist, t.seconds) ?: return null; val b = flat(f.artist); val off = kotlin.math.abs(f.seconds - t.seconds)
         return f.takeIf { flat(it.title) == x && if (a.isEmpty()) off <= 1 && x.length > 6 else off <= 3 && b.isNotEmpty() && (a in b || b in a) } }
 
     /** The best match for a song known only by its names, as in a playlist from elsewhere. */
     suspend fun match(title: String, artist: String, seconds: Int): Track? {
-        val found = search("$title $artist", SearchKind.Songs).entries.filterIsInstance<Song>().map { it.track }.take(8)
-        val t = flat(title); val a = flat(artist.substringBefore(','))
-        return found.map { f ->
-            val ft = flat(f.title); val fa = flat(f.artist)
-            var p = 0.0
-            if (t.isEmpty() || ft.isEmpty()) return@map f to 0.0
-            if (ft == t) p += 3 else if (minOf(t.length, ft.length) >= 3 && (t in ft || ft in t)) p += 1.6 else return@map f to 0.0
-            if (a.isNotEmpty() && fa.isNotEmpty()) {
-                if (a in fa || fa in a) p += 2 else return@map f to 0.0
-            }
-            if (seconds > 0 && f.seconds > 0) p += when (kotlin.math.abs(seconds - f.seconds)) { in 0..3 -> 1.5; in 4..12 -> 0.6; else -> -1.0 }
-            f to p
-        }.maxByOrNull { it.second }?.takeIf { it.second >= 3.0 }?.first
+        return candidates(Import.Wanted(title, artist, seconds)).firstOrNull { it.fit != Fit.None }?.track
     }
+    suspend fun candidates(w: Import.Wanted): List<Scored> = Match.find(w) { q -> search(q, SearchKind.Songs).entries.filterIsInstance<Song>().map { it.track } }
 
     // ---- opened pages
     /** The address of an artist who is only known by name; nobody else will do. */

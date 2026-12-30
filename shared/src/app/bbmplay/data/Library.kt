@@ -9,7 +9,7 @@ import kotlinx.serialization.encodeToString
 import java.io.File
 import java.time.*
 
-@Serializable data class Playlist(val id: String, val name: String, val tracks: List<Track> = emptyList(), val made: Long = 0, val about: String = "", /** Brought from another service or a file. */ val imported: Boolean = false)
+@Serializable data class Playlist(val id: String, val name: String, val tracks: List<Track> = emptyList(), val made: Long = 0, val about: String = "", /** Brought from another service or a file. */ val imported: Boolean = false, /** Where an imported list came from: bringing it over again adds to it. */ val origin: String? = null)
 /** Copies of one playlist that were put together, as they were before, so that it can be taken back. */
 @Serializable data class Combined(val into: String, val originals: List<Playlist>)
 @Serializable enum class Look { System, Dark, Black, Light, /** Warm off-white. */ Cream, /** Bluish off-white. */ Mist;
@@ -175,8 +175,10 @@ class Library(private val dir: File, private val scope: CoroutineScope) {
     }
     fun searched(q: String) = change { d -> d.copy(searches = (listOf(q) + d.searches.filter { !it.equals(q, true) }).take(20)) }
     fun forgetSearch(q: String?) = change { d -> d.copy(searches = if (q == null) emptyList() else d.searches - q) }
-    fun create(name: String, tracks: List<Track> = emptyList(), imported: Boolean = false): Playlist { val p = Playlist(java.util.UUID.randomUUID().toString(), name.trim().ifEmpty { "My playlist" }, tracks, System.currentTimeMillis(), imported = imported); change { it.copy(playlists = listOf(p) + it.playlists) }; return p }
+    fun create(name: String, tracks: List<Track> = emptyList(), imported: Boolean = false, origin: String? = null): Playlist { val p = Playlist(java.util.UUID.randomUUID().toString(), name.trim().ifEmpty { "My playlist" }, tracks, System.currentTimeMillis(), imported = imported, origin = origin); change { it.copy(playlists = listOf(p) + it.playlists) }; return p }
     fun playlist(id: String, f: (Playlist) -> Playlist) = change { d -> d.copy(playlists = d.playlists.map { if (it.id == id) f(it) else it }) }
+    /** Songs liked elsewhere. They stand behind the ones liked here. */
+    fun likeAll(t: List<Track>) = change { d -> val have = d.liked.mapTo(HashSet()) { it.id }; d.copy(liked = d.liked + t.filter { have.add(it.id) }) }
     fun addTo(id: String, t: List<Track>) = playlist(id) { p -> val have = p.tracks.mapTo(HashSet()) { it.id }; p.copy(tracks = p.tracks + t.filter { it.id !in have }) }
     fun delete(id: String) = delete(setOf(id))
     /** Removes playlists, and saved ones from elsewhere, completely. */

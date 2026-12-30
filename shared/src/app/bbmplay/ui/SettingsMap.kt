@@ -111,7 +111,7 @@ internal fun allSettings(app: Bbm, form: Form): List<Setting> = buildList {
     put(Subject.Car, "Resume playback in the car", "autoplay start connect")
 
     put(Subject.Music, "Your music server", "navidrome subsonic self hosted lossless stream")
-    put(Subject.Music, "Bring playlists", "import transfer spotify apple music youtube deezer tidal jiosaavn file", !tv)
+    put(Subject.Music, "Bring your music", "import transfer playlists liked songs spotify apple music youtube deezer tidal jiosaavn file")
     put(Subject.Music, "Find missing covers", "artwork album pictures own files tags")
     put(Subject.Music, "Country", "region charts new releases radio location")
     put(Subject.Music, "Learn what I love", "recommendations taste personal privacy")

@@ -172,7 +172,7 @@ private fun SettingsContent() { val app = LocalApp.current; val d by app.library
             if (part == "Music") {
                 item { Group("Your music") {
                     Go("Your music server", if (s.serverHost.isEmpty()) "Navidrome and other Subsonic servers, lossless" else s.serverHost.substringAfter("://"), Icons.Rounded.Dns) { menu(Menu.ServerMenu) }
-                    if (form != Form.Tv) Go("Bring playlists", "From Spotify, Apple Music, Deezer, Tidal, JioSaavn or a file", Icons.Rounded.FileDownload) { app.nav.go(Page.ImportPage()) }
+                    Go("Bring your music", "Playlists and liked songs from Spotify, Apple Music, YouTube Music, Deezer, Tidal or a file", Icons.Rounded.FileDownload) { app.nav.go(Page.ImportPage()) }
                     Toggle("Find missing covers", "Looks up the title of your own file when it has no picture or no singer", s.findCovers) { set { it.copy(findCovers = !it.findCovers) } }
                 } }
                 item { Group("Discover") {
