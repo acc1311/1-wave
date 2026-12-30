@@ -18,6 +18,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.asComposeRenderEffect
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontWeight
@@ -149,7 +150,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(b: Bundle?) {
         enableEdgeToEdge(SystemBarStyle.dark(0), SystemBarStyle.dark(0)); if (Build.VERSION.SDK_INT >= 29) window.isNavigationBarContrastEnforced = false
-        super.onCreate(b); droid.activity = this; val curtain = (application as BbmApplication).curtain; curtain.rise()
+        super.onCreate(b); droid.activity = this; droid.light(); val curtain = (application as BbmApplication).curtain; curtain.rise()
         // The last Back closes the app on a television; the pages register later and come first.
         if (BuildConfig.TV) onBackPressedDispatcher.addCallback(this) { if (!app.nav.back()) { curtain.fall(); finishAndRemoveTask() } }
         // The mark of the start picture grows towards the eye and the app stands behind it.
@@ -238,6 +239,13 @@ class Droid(private val c: Context) : Platform, CarOptions {
     /** A television often has no browser: then the address itself is shown. */
     override fun open(url: String) { if (!go(Intent(Intent.ACTION_VIEW, Uri.parse(url)))) android.widget.Toast.makeText(c, url.removePrefix("https://"), android.widget.Toast.LENGTH_LONG).show() }
     override fun share(title: String, text: String) { go(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text), title)) }
+    private var lit = false
+    override fun awake(on: Boolean) { lit = on; light() }
+    /** A turned screen brings a new window, which has to be told again. */
+    fun light() { activity?.window?.let { if (lit) it.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) else it.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) } }
+    override fun sharePicture(name: String, picture: androidx.compose.ui.graphics.ImageBitmap, done: (Boolean) -> Unit) = done(runCatching { val d = File(c.cacheDir, "share").apply { mkdirs() }; d.listFiles()?.forEach { if (System.currentTimeMillis() - it.lastModified() > 3_600_000L) it.delete() }
+        val f = File(d, name); f.outputStream().use { picture.asAndroidBitmap().compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }; val u = FileProvider.getUriForFile(c, "${c.packageName}.files", f)
+        go(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("image/png").putExtra(Intent.EXTRA_STREAM, u).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION).apply { clipData = ClipData.newUri(c.contentResolver, name, u) }, "Share lyrics")) }.getOrDefault(false))
     override fun copy(text: String) { c.getSystemService(ClipboardManager::class.java)?.setPrimaryClip(ClipData.newPlainText("1-wave", text)) }
     override fun pickText(done: (String) -> Unit) { activity?.open(done) }
     override fun pickFile(done: (Picked) -> Unit) { activity?.openFile(done) }
@@ -312,7 +320,7 @@ class Droid(private val c: Context) : Platform, CarOptions {
         val job = renew(); if (got.isNotEmpty()) return got
         withTimeoutOrNull(25_000) { job.await() }; return ask(id) }
     private suspend fun ask(id: String): List<Stream> { val run = java.util.UUID.randomUUID().toString()
-        return try { renewing.withLock { runInterruptible(Dispatchers.IO) { parseReader(YoutubeDL.execute(YoutubeDLRequest("https://www.youtube.com/watch?v=$id").addOption("--dump-single-json").addOption("--no-playlist").addOption("--no-warnings").addOption("--socket-timeout", "10"), run, null).out) } } } finally { YoutubeDL.destroyProcessById(run) } }
+        return try { renewing.withLock { runInterruptible(Dispatchers.IO) { parseReader(YoutubeDL.execute(YoutubeDLRequest("https://www.youtube.com/watch?v=$id").addOption("--dump-single-json").addOption("--no-playlist").addOption("--no-warnings").addOption("--socket-timeout", "10").apply { Net.proxy?.let { x -> addOption("--proxy", x.full) } }, run, null).out) } } } finally { YoutubeDL.destroyProcessById(run) } }
     private fun start(a: List<String>, joined: Boolean = false): java.lang.Process { val p = ProcessBuilder(listOf(File(c.applicationInfo.nativeLibraryDir, "libffmpeg.so").path, "-nostdin") + a).redirectErrorStream(joined); p.environment()["TMPDIR"] = c.cacheDir.path; return p.start() }
     private fun ffmpeg(a: List<String>): Boolean { val x = start(a, true); x.inputStream.readBytes(); return x.waitFor() == 0 }
     // ---- where songs are kept: the music folder, cards and USB sticks by name, or any folder the user points at

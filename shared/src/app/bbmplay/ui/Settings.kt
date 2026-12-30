@@ -127,8 +127,9 @@ private fun SettingsContent() { val app = LocalApp.current; val d by app.library
                 if (app.platform.locks) item { Group("Lock screen") { Toggle("Full-screen player", "Show cover art when Android allows it. Standard media controls remain available.", s.lockPlayer) { set { it.copy(lockPlayer = !it.lockPlayer, lockAsked = true) } }; if (s.lockPlayer && !app.platform.lockAllowed) Go("Optional display access", "If Android blocks this, use the standard lock screen instead", Icons.AutoMirrored.Rounded.OpenInNew) { app.platform.allowLock() } } }
             }
             if (part == "Lyrics") {
-                item { Group("Lyrics") { if (form != Form.Tv) Toggle("Show lyrics in Player", "The words being sung, on the player itself", s.playerLyrics) { set { it.copy(playerLyrics = !it.playerLyrics) } }; if (form != Form.Tv) Toggle("Show lyrics in media controls", "Include the current line in notifications", s.lockLyrics) { set { it.copy(lockLyrics = !it.lockLyrics) } }; Choice("Punjabi, Hindi and Urdu songs", listOf("Original script", "Hinglish", "Both"), s.letters.ordinal) { i -> set { it.copy(letters = Letters.entries[i]) } }; Knob("Size", "${(s.lyricsSize * 100).roundToInt()} %", s.lyricsSize, 0.7f..1.5f, step = 0.05f) { v -> set { it.copy(lyricsSize = round20(v)) } }; Knob("Timing", if (s.lyricsOffset == 0) "As written" else "${if (s.lyricsOffset > 0) "Earlier" else "Later"} by ${abs(s.lyricsOffset)} ms", s.lyricsOffset.toFloat(), -1500f..1500f, 0f, 50f) { v -> set { it.copy(lyricsOffset = (v / 50).roundToInt() * 50) } } } }
+                item { Group("Lyrics") { if (form != Form.Tv) Toggle("Show lyrics in Player", "The words being sung, on the player itself", s.playerLyrics) { set { it.copy(playerLyrics = !it.playerLyrics) } }; if (form != Form.Tv) Toggle("Show lyrics in media controls", "Include the current line in notifications", s.lockLyrics) { set { it.copy(lockLyrics = !it.lockLyrics) } }; Choice("Songs in other scripts", listOf("Original script", "Latin letters", "Both"), s.letters.ordinal, "Hindi, Punjabi, Urdu, Korean, Russian, Greek, Tamil and more") { i -> set { it.copy(letters = Letters.entries[i]) } }; Knob("Size", "${(s.lyricsSize * 100).roundToInt()} %", s.lyricsSize, 0.7f..1.5f, step = 0.05f) { v -> set { it.copy(lyricsSize = round20(v)) } }; Knob("Timing", if (s.lyricsOffset == 0) "As written" else "${if (s.lyricsOffset > 0) "Earlier" else "Later"} by ${abs(s.lyricsOffset)} ms", s.lyricsOffset.toFloat(), -1500f..1500f, 0f, 50f) { v -> set { it.copy(lyricsOffset = (v / 50).roundToInt() * 50) } } } }
             }
+            if (part == "Lyrics") item { Group("While you read") { LyricsRows() } }
             if (part == "Sound") {
                 item { Group("Playback") { AppVolume(Modifier.padding(horizontal = 6.dp, vertical = 14.dp)) } }
                 item { Group("Master mode") {
@@ -140,6 +141,7 @@ private fun SettingsContent() { val app = LocalApp.current; val d by app.library
             } }
             item { Group("Quality") { Go("Studio", app.soundNow()?.let { "Now: $it" } ?: "Your own sound", Icons.Rounded.Tune) { app.nav.go(Page.Studio) }; Choice(if (form == Form.Phone) "Streaming on Wi-Fi" else "Streaming", Quality.entries.map { it.label }, s.quality.ordinal, "Best takes the richest sound that YouTube Music has for a song") { i -> set { it.copy(quality = Quality.entries[i]) } }; if (form == Form.Phone) Choice("Streaming on mobile data", Quality.entries.map { it.label }, s.mobile.ordinal) { i -> set { it.copy(mobile = Quality.entries[i]) } } } }
             }
+            if (part == "Sound") item { Group("Music videos") { SkipRow() } }
             if (part == "Car") {
                 val options = app.platform as? CarOptions
                 item {
@@ -182,6 +184,7 @@ private fun SettingsContent() { val app = LocalApp.current; val d by app.library
                     Toggle("Leave out explicit songs", "Filter explicit songs from recommendations", s.hideExplicit) { set { it.copy(hideExplicit = !it.hideExplicit) } }
                 } }
             }
+            if (part == "Music") item { Group("Listening diary") { DiaryRow() } }
             if (part == "Downloads") {
                 item { Group("Downloads") {
                     Choice("Quality of downloads", Quality.entries.map { it.label }, s.downloads.ordinal) { i -> set { it.copy(downloads = Quality.entries[i]) } }
@@ -189,6 +192,7 @@ private fun SettingsContent() { val app = LocalApp.current; val d by app.library
                     run { val menu = LocalMenu.current; val now by produceState("", s.downloadPlace) { value = withContext(Dispatchers.IO) { app.platform.placed(s.downloadPlace).name } }; Go("Download location", now, Icons.Rounded.Folder) { menu(Menu.Where) } }
                     Choice("Simultaneous downloads", listOf("1", "2", "3", "4"), s.downloadMany - 1, "More is quicker on a fast line") { i -> set { it.copy(downloadMany = i + 1) } }
                 } }
+                item { Group("Automatic") { KeepLikedRow() } }
                 item { Group("Playback cache") {
                     val sizes = listOf(256, 512, 1024, 2048, 5120, 10240)
                     Choice("Playback cache size", sizes.map { if (it < 1024) "$it MB" else "${it / 1024} GB" }, sizes.indexOf(s.cacheMb), "Songs you heard play again without the network") { i -> set { it.copy(cacheMb = sizes[i]) } }
@@ -208,6 +212,7 @@ private fun SettingsContent() { val app = LocalApp.current; val d by app.library
                     }
                 }
             }
+            if (part == "Network") item { Group("Connection") { ProxyRow() } }
             if (part == "Backup") {
                 item { Group("Your data") { Go("Clear listening history", "Reset recommendations and statistics. Keep likes and playlists", Icons.Rounded.History) { menu(Menu.Quick("Forget my listening?", "Likes and playlists stay", acts = listOf(QuickAct(Icons.Rounded.Close, "Keep it") { }, QuickAct(Icons.Rounded.DeleteOutline, "Forget it all") { app.library.clearHistory(); app.say("Forgotten") }))) }; if (form != Form.Tv) { Go("Save a backup", "Likes, playlists, listening and settings in one file", Icons.Rounded.Save) { app.platform.saveText("1-wave backup.json", app.library.export()) { ok -> app.say(if (ok) "Backup saved" else "The backup wasn't saved") } }; Go("Restore a backup", "Adds to what is here and removes nothing", Icons.Rounded.SettingsBackupRestore) { app.platform.pickText { t -> runCatching { app.library.import(t) }.onSuccess { app.say("Done: $it added") }.onFailure { app.say("This isn't a 1-wave backup") } } } }  } }
             }

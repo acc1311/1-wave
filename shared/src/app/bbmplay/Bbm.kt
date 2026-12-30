@@ -81,6 +81,12 @@ interface Platform {
     /** The name of the file for this device in a release, or null when it updates another way. */
     fun updateFile(names: List<String>): String? = null
     fun tick() {}
+    /** Keeps the screen from going dark while [on]. */
+    fun awake(on: Boolean) {}
+    /** Gives a picture away: to other apps on a phone, into a file on a computer. */
+    fun sharePicture(name: String, picture: androidx.compose.ui.graphics.ImageBitmap, done: (Boolean) -> Unit) = done(false)
+    /** Puts a picture where it can be pasted; false where that isn't possible. */
+    fun copyPicture(picture: androidx.compose.ui.graphics.ImageBitmap): Boolean = false
     /** The app's mark, as a picture. */
     fun badge(): androidx.compose.ui.graphics.ImageBitmap
     /** A player of its own over the lock screen: whether there is one, whether the system lets it open, and the way to that permission. */
@@ -99,7 +105,7 @@ interface Platform {
 /** The app's parts, once per process. */
 class Bbm(val platform: Platform) {
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate + CoroutineExceptionHandler { _, e -> e.printStackTrace() })
-    init { Net.cacheDir = platform.cache }
+    init { Net.cacheDir = platform.cache; Net.configureProxy(platform.secret("proxy")?.let(ProxyAddress::read)) }
     /** Only what lies behind is painted more simply: from the start on a weak device, later on when pictures are seen to come too late. */ var light by mutableStateOf(platform.weak)
     val library = Library(platform.dir, scope)
     private var serverFor: Triple<String, String, String>? = null; private var serverNow: Server? = null
@@ -271,6 +277,7 @@ class Bbm(val platform: Platform) {
         }
     }
     val verse = Verse(this)
+    val extras = Extras(this)
 
     init {
         library.data.value.settings.let { YtMusic.region = it.region ?: platform.country; YtMusic.language = it.language ?: platform.language }

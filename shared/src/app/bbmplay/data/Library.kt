@@ -43,6 +43,8 @@ data class Settings(
     val carSound: String = "", val carPlay: Boolean = false, val homeSound: SoundSettings? = null, val learns: Boolean = true, val kiss: Boolean = true,
     val appFont: AppFont = AppFont.Wave,
     val dns: DnsMode = DnsMode.System,
+    /** Liked songs are downloaded by themselves; the screen stays on while words run; lyrics also in another language, and in which (empty: the device's); a server of one's own for the listening diary. */
+    val keepLiked: Boolean = false, val lyricsAwake: Boolean = true, val translate: Boolean = false, val translateTo: String = "", val listenHost: String = "",
 )
 /** A sound of the user's own, under a name. */
 @Serializable data class OwnSound(val name: String, val sound: SoundSettings)
@@ -148,7 +150,7 @@ class Library(private val dir: File, private val scope: CoroutineScope) {
             masterRestore = MasterRestore(s.quality, s.mobile, s.downloads, d.sound),
             settings = s.copy(quality = Quality.Best, mobile = Quality.Best, downloads = Quality.Best),
             sound = d.sound.copy(on = false, even = false, pure = true, speed = 1f, pitch = 1f,
-                crossfade = 0, skipSilence = false)
+                crossfade = 0, skipSilence = false, automix = false)
         ) else d.copy(masterRestore = null, sound = saved.sound,
             settings = s.copy(quality = saved.quality, mobile = saved.mobile, downloads = saved.downloads))
     }
@@ -234,7 +236,7 @@ class Library(private val dir: File, private val scope: CoroutineScope) {
         change { d -> d.copy(
             liked = (d.liked + o.liked).distinctBy { it.id }, saved = (d.saved + o.saved).distinctBy { it.id }, stations = (d.stations + o.stations).distinctBy { it.id }, recent = (d.recent + o.recent).distinctBy { it.id }.take(200),
             playlists = d.playlists.map { p -> o.playlists.firstOrNull { it.id == p.id }?.let { q -> p.copy(tracks = (p.tracks + q.tracks).distinctBy { it.id }) } ?: p } + o.playlists.filter { q -> d.playlists.none { it.id == q.id } },
-            curves = (d.curves + o.curves).distinctBy { it.name }, sounds = (d.sounds + o.sounds).distinctBy { it.name }, sound = o.sound, settings = o.settings.copy(musicFolders = d.settings.musicFolders, chosenFoldersOnly = d.settings.chosenFoldersOnly, downloadPlace = d.settings.downloadPlace, volume = d.settings.volume, homeSound = d.settings.homeSound, dns = d.settings.dns), hidden = d.hidden + o.hidden) }
+            curves = (d.curves + o.curves).distinctBy { it.name }, sounds = (d.sounds + o.sounds).distinctBy { it.name }, sound = o.sound, settings = o.settings.copy(musicFolders = d.settings.musicFolders, chosenFoldersOnly = d.settings.chosenFoldersOnly, downloadPlace = d.settings.downloadPlace, volume = d.settings.volume, homeSound = d.settings.homeSound, dns = d.settings.dns, translate = d.settings.translate, listenHost = d.settings.listenHost), hidden = d.hidden + o.hidden) }
         // An older backup may bring its copies along.
         change { d -> val (lists, put) = combineCopies(d.playlists) { it.id !in here }; d.copy(playlists = lists, combined = d.combined + put) }
         // Importing a backup never opts this device into a third-party resolver.

@@ -62,7 +62,7 @@ class SettingsTest {
             assertEquals("$form, ${x.title}: add new rows to allSettings() in SettingsMap.kt", seek.seen.toSortedSet(), rows.toSortedSet()) } } }
 
     @Test fun theSearchKnowsOtherWords() = on(Form.Phone, 412, 915) { val all = allSettings(app, Form.Phone); fun best(q: String) = seekSettings(q, Subject.entries, all).firstOrNull()?.name
-        for ((q, a) in listOf("dark" to "Theme", "font" to "Font", "spotify" to "Bring playlists", "Hinglish" to "Punjabi, Hindi and Urdu songs", "downloads" to "Downloads", "equalizer" to "Studio", "navidrome" to "Your music server", "cloudflare" to "DNS", "forget" to "Clear listening history")) assertEquals(q, a, best(q))
+        for ((q, a) in listOf("dark" to "Theme", "font" to "Font", "spotify" to "Bring your music", "Hinglish" to "Songs in other scripts", "downloads" to "Downloads", "equalizer" to "Studio", "navidrome" to "Your music server", "cloudflare" to "DNS", "forget" to "Clear listening history")) assertEquals(q, a, best(q))
         assertNull(best("zzz")); assertNull(best("  ")); assertTrue(seekSettings("sound", Subject.entries, all).first().place == null) }
 
     /** A library saved by 2.0.17 keeps every chosen value. */

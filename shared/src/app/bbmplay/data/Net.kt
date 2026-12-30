@@ -72,6 +72,8 @@ internal class AppDns(
     private val localSuffixes = setOf("local", "localhost", "lan", "home", "internal", "intranet",
         "corp", "private", "localdomain", "arpa", "onion", "invalid", "test")
 
+    /** The proxy's own name: it is needed before anything can be asked through it. */
+    @Volatile var gate: String? = null
     fun configure(mode: DnsMode, serverUrl: String) {
         policy = Policy(mode, serverUrl.toHttpUrlOrNull()?.host?.trimEnd('.'))
     }
@@ -80,7 +82,7 @@ internal class AppDns(
         val active = policy
         if (active.mode == DnsMode.System) return system.lookup(hostname)
         val host = hostname.trimEnd('.').lowercase()
-        if (host == active.server || '.' !in host || ':' in host ||
+        if (host == active.server || host == gate || '.' !in host || ':' in host ||
             host.all { it.isDigit() || it == '.' } || host.substringAfterLast('.') in localSuffixes
         ) return system.lookup(hostname)
         // Do not silently retry a failed HTTPS lookup with plaintext DNS.
@@ -88,15 +90,47 @@ internal class AppDns(
     }
 }
 
+/** A proxy the user has set: "http://host:port", with a name and password if it needs them, or "socks5://host:port". */
+data class ProxyAddress(val socks: Boolean, val host: String, val port: Int, val user: String? = null, val password: String? = null) {
+    val plain get() = (if (socks) "socks5://" else "http://") + host + ":" + port
+    val full get() = if (user == null) plain else plain.replace("://", "://" + Net.enc(user) + ":" + Net.enc(password.orEmpty()) + "@")
+    companion object {
+        /** Null when the text is no address that can work. */
+        fun read(s: String): ProxyAddress? { val t = s.trim(); if (t.isEmpty()) return null
+            val u = runCatching { java.net.URI(if ("://" in t) t else "http://$t") }.getOrNull() ?: return null
+            val socks = when (u.scheme?.lowercase()) { "http", "https" -> false; "socks", "socks5", "socks5h" -> true; else -> return null }
+            val host = u.host?.trim('[', ']')?.takeIf { it.isNotEmpty() } ?: return null; val port = if (u.port > 0) u.port else if (socks) 1080 else 8080; if (port > 65535) return null
+            fun open(x: String) = runCatching { java.net.URLDecoder.decode(x.replace("+", "%2B"), "UTF-8") }.getOrDefault(x)
+            val who = u.rawUserInfo?.split(':', limit = 2)
+            if (socks && who != null) return null // Java can't hand a password to one SOCKS proxy only
+            return ProxyAddress(socks, host, port, who?.get(0)?.let(::open), who?.getOrNull(1)?.let(::open)) } } }
+
+/** This device and what stands at home are always reached directly. */
+internal class AppProxy : java.net.ProxySelector() {
+    @Volatile var use: ProxyAddress? = null; @Volatile var home: String? = null
+    private fun near(h: String) = h == home?.trim('[', ']') || h == "localhost" || '.' !in h && ':' !in h || h.endsWith(".local") || h.endsWith(".lan") || h.startsWith("127.") || h.startsWith("10.") || h.startsWith("192.168.") || h.startsWith("169.254.") || Regex("172\\.(1[6-9]|2\\d|3[01])\\..*").matches(h) || h == "::1" || h.startsWith("fd") && ':' in h || h.startsWith("fe80:")
+    override fun select(uri: java.net.URI?): List<java.net.Proxy> { val p = use; val h = uri?.host?.trim('[', ']')?.lowercase().orEmpty()
+        if (p == null) return runCatching { getDefault()?.takeIf { it !== this }?.select(uri) }.getOrNull()?.takeIf { it.isNotEmpty() } ?: listOf(java.net.Proxy.NO_PROXY)
+        return listOf(if (near(h)) java.net.Proxy.NO_PROXY else java.net.Proxy(if (p.socks) java.net.Proxy.Type.SOCKS else java.net.Proxy.Type.HTTP, java.net.InetSocketAddress.createUnresolved(p.host, p.port))) }
+    /** A proxy that is down is an error the user sees. Nothing goes around it in silence. */
+    override fun connectFailed(uri: java.net.URI?, sa: java.net.SocketAddress?, e: IOException?) {}
+}
+
 /** Shared network settings for 1-wave's OkHttp clients. */
 object Net {
     const val BROWSER = "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:140.0) Gecko/20100101 Firefox/140.0"
     const val APP = "1-wave"
     @Volatile var cacheDir: File? = null
+    private val way = AppProxy()
+    val proxy: ProxyAddress? get() = way.use
+    fun configureProxy(p: ProxyAddress?) { if (p == way.use) return; way.use = p; names.gate = p?.host?.lowercase(); runCatching { client.connectionPool.evictAll(); dnsClient.connectionPool.evictAll() } }
+    private fun OkHttpClient.Builder.through() = proxySelector(way).proxyAuthenticator { _, r -> val p = way.use
+        if (p?.user == null || r.request.header("Proxy-Authorization")?.startsWith("Basic") == true) null
+        else r.request.newBuilder().header("Proxy-Authorization", okhttp3.Credentials.basic(p.user, p.password.orEmpty())).build() }
 
     // Separate dispatcher and no disk cache for DNS requests. POST keeps names out of URLs.
     private val dnsClient by lazy {
-        OkHttpClient.Builder().followRedirects(false).followSslRedirects(false)
+        OkHttpClient.Builder().through().followRedirects(false).followSslRedirects(false)
             .callTimeout(8, TimeUnit.SECONDS).build()
     }
     private fun resolver(url: String, first: String, second: String): Dns =
@@ -111,10 +145,10 @@ object Net {
             DnsMode.Google -> google
         }
     }
-    internal fun configureDns(settings: Settings) = names.configure(settings.dns, settings.serverHost)
+    internal fun configureDns(settings: Settings) { names.configure(settings.dns, settings.serverHost); way.home = settings.serverHost.toHttpUrlOrNull()?.host }
 
     val client: OkHttpClient by lazy {
-        OkHttpClient.Builder().dns(names)
+        OkHttpClient.Builder().through().dns(names)
             // Questions no longer hold a thread each, so several to one host have to be let through side by side.
             .dispatcher(okhttp3.Dispatcher().apply { maxRequestsPerHost = 16 }).connectTimeout(12, TimeUnit.SECONDS).readTimeout(25, TimeUnit.SECONDS)
             .apply { cacheDir?.let { cache(Cache(File(it, "http"), 48L shl 20)) } }.build()
