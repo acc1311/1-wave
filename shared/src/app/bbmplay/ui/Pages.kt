@@ -609,7 +609,7 @@ fun MinePage() { val app = LocalApp.current; val d by app.library.data.collectAs
     val compact = remember(d.playlists) { distinctQueues(d.playlists) }
     val lists = if (showCopies) d.playlists else compact
     val labels = remember(lists) { playlistTitles(lists) }
-    Rows(Modifier.sweep { w -> val n = f + w; if (n in kinds.indices) { f = n; true } else if (n < 0) { app.nav.go(Page.Explore); true } else false }, contentPadding = pads()) {
+    Rows(Modifier.sweep { w -> val n = f + w; if (n in kinds.indices) { f = n; true } else if (n < 0) { app.nav.go(Page.Explore); true } else { app.nav.spot = true; true } }, contentPadding = pads()) {
         item { PageTop("Library", false) { if (form != Form.Tv) { RoundB(Icons.Rounded.FileDownload, "Bring playlists from elsewhere", 44.dp, 23.dp) { app.nav.go(Page.ImportPage()) }; RoundB(Icons.Rounded.Add, "New playlist", 44.dp, 26.dp) { menu(Menu.Name(null)) } }; if (form == Form.Phone && !LocalWide.current) GearB() }
             class B(val t: String, val n: String, val i: ImageVector, val to: Page); val jobs = app.downloads.jobs.size
             val l = listOf(B("Liked", "${d.liked.size} songs", Icons.Rounded.Favorite, Page.Mine2("liked")), B("Downloads", if (jobs > 0) "$jobs on their way" else "${d.downloads.size} songs", Icons.Rounded.DownloadDone, Page.Mine2("downloads")), B("On this device", "Your own files", Icons.Rounded.Folder, Page.Mine2("own")), B("In numbers", "Your listening", Icons.Rounded.Insights, Page.Rotation))

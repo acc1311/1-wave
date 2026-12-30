@@ -1,6 +1,7 @@
 package app.bbmplay
 
 import androidx.compose.ui.graphics.asSkiaBitmap
+import androidx.compose.ui.graphics.asComposeRenderEffect
 import androidx.compose.ui.text.platform.Font
 import androidx.compose.ui.text.font.*
 import app.bbmplay.audio.*
@@ -29,6 +30,7 @@ class Desk(override val dir: File = home(), override val cache: File = cacheHome
         val ffmpeg: String = parts?.let { File(it, if (windows) "ffmpeg.exe" else "ffmpeg") }?.takeIf { it.exists() }?.path ?: "ffmpeg"
     }
     override val form get() = Form.Desk
+    override fun lens() = bend()
     override fun settled(b: androidx.compose.ui.graphics.ImageBitmap) = b.also { it.asSkiaBitmap().setImmutable() }
     override val version: String = System.getProperty("bbmplay.version") ?: "2.0.11"
     override val country: String get() = java.util.Locale.getDefault().country.ifEmpty { "US" }
@@ -167,3 +169,8 @@ internal object LocalOrder {
         }.getOrNull()
     }
 }
+
+/** The lens of the smoked glass, as a program for Skia. */
+internal fun bend(): app.bbmplay.ui.GlassLens? = runCatching { org.jetbrains.skia.RuntimeEffect.makeForShader(app.bbmplay.ui.Smoke.LENS) }.getOrNull()?.let { program ->
+    app.bbmplay.ui.GlassLens { w, h, edge, depth, through -> val b = org.jetbrains.skia.RuntimeShaderBuilder(program); b.uniform("size", w, h); b.uniform("edge", edge); b.uniform("depth", depth); b.uniform("through", through)
+        org.jetbrains.skia.ImageFilter.makeRuntimeShader(b, "content", null).asComposeRenderEffect() } }
