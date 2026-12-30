@@ -187,7 +187,14 @@ class FfmpegEngine(private val ffmpeg: String, private val cache: SongCache, pri
         val accepted = synchronized(lock) {
             if (!alive || now !== v || rate != r || out != null) false
             else {
-                if (device == null) {
+                if (device == null && r != 48_000) {
+                    // The device doesn't take this rate: the nearest one below it, and in the end the one that all take.
+                    refused += r; rate = lower(r)
+                    val at = v.positionMs; v.close(); now = voice(v.p, at)
+                    after?.close(); after = null
+                    lock.notifyAll()
+                } else if (device == null) {
+                    refused.clear() // there was no device at all: the next one may do more
                     broke = v.positionMs
                     now = null
                     on = false
@@ -200,7 +207,7 @@ class FfmpegEngine(private val ffmpeg: String, private val cache: SongCache, pri
             runCatching { device?.close() }
             return null
         }
-        if (device == null) listener?.failed(v.p.track, "No sound device: " + attempt.exceptionOrNull()?.message)
+        if (device == null && r == 48_000) listener?.failed(v.p.track, "No sound device: " + attempt.exceptionOrNull()?.message)
         return device
     }
 
@@ -222,15 +229,24 @@ class FfmpegEngine(private val ffmpeg: String, private val cache: SongCache, pri
         val waiting = after?.takeIf { a -> p != null && startMs == 0L && a.p.track.id == p.track.id && a.p.stream == p.stream && a.error == null }; if (waiting != null) after = null
         now?.close(); after?.close(); fading?.close(); after = null; fading = null; wanted = null; broke = 0L; gainNow = 0f; withOutput { it.flush() }
         // Lossless files leave at their own rate when nothing else is asked for.
-        val requested = if (sound.pure && p?.track?.lossless == true) p.track.quality?.let { q -> Regex("([\\d.]+) kHz").find(q)?.groupValues?.get(1)?.toDoubleOrNull()?.times(1000)?.roundToInt() } ?: probe(p) ?: 48_000 else 48_000
-        val r = requested.takeIf { it in 8_000..384_000 } ?: 48_000
+        val r = rateFor(p)
         val same = r == rate && sound.pure == wasPure; if (!same || out == null) { discardOutput(); rate = r; wasPure = sound.pure }
         now = waiting?.takeIf { same } ?: run { waiting?.close(); p?.let { voice(it, startMs) } }; on = play && p != null; said = true; lock.notifyAll()
     }
     @Volatile private var loadSerial = 0L
     private var wasPure = false; /** Where the song stood when it failed. */ @Volatile private var broke = 0L
     private fun probe(p: Playable): Int? = if (!p.stream.local) null else runCatching { val pr = ProcessBuilder(ffmpeg, "-hide_banner", "-nostdin", "-i", p.stream.url).redirectErrorStream(true).start(); Regex("Audio:.*?(\\d+) Hz").find(pr.inputStream.bufferedReader().readText())?.groupValues?.get(1)?.toInt() }.getOrNull()
-    override fun next(p: Playable?) = synchronized(lock) { after?.close(); after = p?.let { voice(it, 0) }; wanted = p }
+    /** Rates that the sound device has turned down. */
+    private val refused = java.util.concurrent.ConcurrentHashMap.newKeySet<Int>()
+    private fun lower(r: Int) = if (r > 48_000) r / 2 else 48_000
+    /** The rate at which this song leaves: its own when lossless files are left untouched. */
+    private fun rateFor(p: Playable?): Int {
+        val own = if (sound.pure && p?.track?.lossless == true) p.track.quality?.let { q -> Regex("([\\d.]+) kHz").find(q)?.groupValues?.get(1)?.toDoubleOrNull()?.times(1000)?.roundToInt() } ?: probe(p) ?: 48_000 else 48_000
+        var r = own.takeIf { it in 8_000..384_000 } ?: 48_000; while (r != 48_000 && r in refused) r = lower(r); return r
+    }
+    override fun next(p: Playable?) = synchronized(lock) { after?.close(); wanted = p
+        // Untouched means at its own rate: a song with another one waits until this has ended, and the device is opened anew for it.
+        after = p?.takeIf { !sound.pure || sound.crossfade > 0 || rateFor(it) == rate }?.let { voice(it, 0) } }
     override fun play() { synchronized(lock) { if (now != null) on = true; lock.notifyAll() }; listener?.changed() }
     override fun pause() { synchronized(lock) { on = false; if (now?.ready == false) gainNow = 0f; lock.notifyAll() }; listener?.changed() }
     override fun seek(ms: Long) = synchronized(lock) { val v = now ?: return@synchronized; fading?.close(); fading = null; if (v.p.track.live) return@synchronized; v.close(); gainNow = 0f; withOutput { it.flush() }; now = voice(v.p, ms); said = true; lock.notifyAll() }

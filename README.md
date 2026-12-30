@@ -66,6 +66,7 @@ Double-tap the artwork to skip 10 seconds, fold the phone dock as you scroll, an
 
 - Songs, albums, artists, playlists, charts, new releases and moods from YouTube Music
 - Lossless concerts in FLAC, many in 24-bit, from the Internet Archive
+- Free albums in FLAC under Creative Commons licences, and free classical recordings from Wikimedia Commons, each with its licence and maker
 - 50,000 radio stations, some of them lossless
 - Music files on your device, and your own Navidrome or Subsonic server
 - Playlists brought over by link from Spotify, Apple Music, Deezer, Tidal, JioSaavn and YouTube

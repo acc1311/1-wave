@@ -12,32 +12,40 @@ object Concerts {
         Rated("Highest rated", "collection:etree AND format:(24bit Flac) AND num_reviews:[5 TO 500]", "avg_rating desc"),
     }
     suspend fun shelf(p: Pick, rows: Int = 24): Shelf = Shelf(p.label, find(p.query, p.sort, rows), strap = "LOSSLESS")
-    suspend fun search(text: String): List<Entry> = find("collection:etree AND format:(Flac) AND (title:(${text.filter { it.isLetterOrDigit() || it == ' ' }}) OR creator:(${text.filter { it.isLetterOrDigit() || it == ' ' }}))", "downloads desc", 24)
+    suspend fun search(text: String): List<Entry> { val t = words(text); return if (t.isEmpty()) emptyList() else find("collection:etree AND format:(Flac) AND (title:($t) OR creator:($t))", "downloads desc", 24) }
+    /** Letters and digits only: other signs mean something to the search. In small letters, or "and" and "or" would too. */
+    internal fun words(text: String) = text.map { if (it.isLetterOrDigit()) it else ' ' }.joinToString("").lowercase().split(' ').filter { it.isNotEmpty() }.joinToString(" ")
+    internal fun cover(id: String) = "$HOST/services/img/$id"
+    internal suspend fun ask(q: String, sort: String, rows: Int, vararg more: String) = Net.json("$HOST/advancedsearch.php?q=${Net.enc(q)}" + (listOf("identifier", "title", "creator", "date", "venue") + more).joinToString("") { "&fl[]=$it" } + "&sort[]=${Net.enc(sort)}&rows=$rows&output=json", tries = 2)
 
-    private suspend fun find(q: String, sort: String, rows: Int): List<Entry> {
-        val d = Net.json("$HOST/advancedsearch.php?q=${Net.enc(q)}&fl[]=identifier&fl[]=title&fl[]=creator&fl[]=date&fl[]=venue&sort[]=${Net.enc(sort)}&rows=$rows&output=json", tries = 2)
-        return d.at("response", "docs").list.mapNotNull { x ->
-            val id = x["identifier"].str ?: return@mapNotNull null
-            val who = x["creator"].str ?: x["creator"].at(0).str ?: return@mapNotNull null
-            Tile(Card(Kind.Concert, id, who, listOfNotNull(x["venue"].str, x["date"].str?.take(10)).joinToString(" • ").ifEmpty { x["title"].str.orEmpty() }, "$HOST/services/img/$id"))
-        }
+    private suspend fun find(q: String, sort: String, rows: Int): List<Entry> = ask(q, sort, rows).at("response", "docs").list.mapNotNull { x ->
+        val id = x["identifier"].str ?: return@mapNotNull null
+        val who = x["creator"].one ?: return@mapNotNull null
+        Tile(Card(Kind.Concert, id, who, listOfNotNull(x["venue"].str, x["date"].str?.take(10)).joinToString(" • ").ifEmpty { x["title"].str.orEmpty() }, cover(id)))
     }
 
-    suspend fun open(card: Card): Collection {
-        val d = Net.json("$HOST/metadata/${card.id}", tries = 2); val m = d["metadata"]
-        val who = m["creator"].str ?: m["creator"].at(0).str ?: card.title
-        val files = d["files"].list
+    suspend fun open(card: Card): Collection = read(card, Net.json("$HOST/metadata/${card.id.removePrefix(FreeAlbums.MARK)}", tries = 2))
+    /** A concert, or an album from a free label. */
+    internal fun read(card: Card, d: kotlinx.serialization.json.JsonElement?): Collection {
+        val m = d["metadata"]; val free = card.id.startsWith(FreeAlbums.MARK); val id = card.id.removePrefix(FreeAlbums.MARK)
+        val who = m["creator"].one ?: card.title
+        // What is kept back can't be fetched. A show that is only for listening keeps its lossless files back, and offers others.
+        val files = d["files"].list.filter { it["private"].str != "true" }
         fun of(vararg f: String) = files.filter { it["format"].str in f }
         val best = of("24bit Flac").ifEmpty { of("Flac") }.ifEmpty { of("VBR MP3", "MP3") }
-        val album = Ref(m["title"].str ?: card.title, card.id)
-        val tracks = best.sortedBy { it["name"].str }.mapIndexed { i, f ->
+        if (best.isEmpty()) throw java.io.IOException(if (free) "This album can't be fetched any more" else "This concert can't be fetched any more")
+        val held = "stream_only" in (m["collection"].list.mapNotNull { it.str } + listOfNotNull(m["collection"].str)) || m["access-restricted-item"].str == "true"
+        val url = m["licenseurl"].one; val licence = Licences.name(url)
+        val rights = Rights(licence ?: if (free) "Licence not stated" else "Shared with the band's permission, not for sale", Licences.link(url), "$HOST/details/$id", "Internet Archive", save = !held && (!free || licence != null))
+        val album = Ref(m["title"].one ?: card.title, card.id)
+        val tracks = best.map { it to trackNumber(it["track"].str, it["disc"].str) }.sortedWith(compareBy({ if (free) it.second else 0 }, { it.first["name"].str })).mapIndexed { i, (f, n) ->
             val name = f["name"].str.orEmpty(); val len = f["length"].str
             val q = when (f["format"].str) { "24bit Flac" -> "FLAC 24-bit"; "Flac" -> "FLAC 16-bit"; else -> "MP3" }
-            Track("$HOST/download/${card.id}/${name.split('/').joinToString("/") { Net.enc(it) }}", f["title"].str ?: "Track ${i + 1}", listOf(Ref(who)), album, card.art,
-                if (len?.contains(':') == true) YtMusic.seconds(len) else len?.toDoubleOrNull()?.toInt() ?: 0, source = Source.Archive, quality = q, year = m["year"].str)
+            Track("$HOST/download/$id/${name.split('/').joinToString("/") { Net.enc(it) }}", f["title"].one ?: if (free) name.substringAfterLast('/').substringBeforeLast('.').replace('_', ' ') else "Track ${i + 1}", listOf(Ref(if (free) f["artist"].one ?: f["creator"].one ?: who else who)), album, card.art,
+                if (len?.contains(':') == true) YtMusic.seconds(len) else len?.toDoubleOrNull()?.toInt() ?: 0, source = Source.Archive, quality = q, year = m["year"].str ?: m["date"].str?.take(4), number = if (n > 0) n else i + 1, rights = rights)
         }
         val facts = listOfNotNull(m["venue"].str, m["coverage"].str, m["date"].str?.take(10)).joinToString(" • ")
-        return Collection(card.copy(title = album.name), tracks, m["description"].str?.replace(Regex("<br ?/?>|</p>|</div>"), "\n")?.replace(Regex("<[^>]*>"), "")?.trim(), facts, by = Ref(who))
+        return Collection(card.copy(title = album.name), tracks, m["description"].one?.replace(Regex("<br ?/?>|</p>|</div>"), "\n")?.replace(Regex("<[^>]*>"), "")?.trim(), facts, by = Ref(who), rights = rights)
     }
 }
 

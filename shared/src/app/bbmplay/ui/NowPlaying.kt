@@ -284,7 +284,7 @@ fun TitleBlock(t: Track, big: Boolean, modifier: Modifier = Modifier) {
                     if (film != null) item { Credit("Movie", if (finding) "Opening…" else film, big) { collection(true) } }
                     artists.firstOrNull()?.let { a -> item { Credit("Artist", a.name, big) { nav.artist(a) } } }
                     if (album != null && !album.name.replace(soundtrack, "").trim().equals(film, true) && !album.name.equals(x.title, true) && (film == null || !fromFilm.containsMatchIn(album.name))) item {
-                        Credit(if (x.source == Source.Archive) "Concert" else "Album", album.name, big) { collection(false) }
+                        Credit(if (x.source == Source.Archive && album.id?.startsWith(FreeAlbums.MARK) != true) "Concert" else "Album", album.name, big) { collection(false) }
                     }
                     if (film == null && x.source == Source.YouTube && (album == null || album.name.equals(x.title, true))) item {
                         Credit("Album", "Find album", big) { collection(false) }

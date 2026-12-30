@@ -108,7 +108,7 @@ object LyricsFinder {
     private suspend fun stored(key: String): Lyrics? = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { runCatching { place(key)?.takeIf { it.length() > 0 }?.let { f -> json.decodeFromString<Lyrics>(f.readText()).also { f.setLastModified(System.currentTimeMillis()) } } }.getOrNull() }
     private suspend fun store(key: String, l: Lyrics) { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { runCatching { val f = place(key) ?: return@runCatching; f.parentFile!!.mkdirs(); val w = java.io.File(f.path + ".new"); w.writeText(json.encodeToString(l)); w.renameTo(f); val all = f.parentFile!!.listFiles().orEmpty(); if (all.size > 3000) all.sortedBy { it.lastModified() }.take(500).forEach { it.delete() } } } }
     /** An .lrc file next to the user's own song comes first. */
-    private fun beside(t: Track): Lyrics? {
+    internal fun beside(t: Track): Lyrics? {
         val file = java.io.File(t.id)
         if (!file.isAbsolute) return null
         for (ext in listOf("lrc", "LRC", "lyrics.txt", "txt")) {
@@ -121,6 +121,8 @@ object LyricsFinder {
         }
         return null
     }
+    /** Words from inside the user's own file. */
+    internal fun inside(text: String): Lyrics? { val timed = runCatching { lrc(text) }.getOrNull().orEmpty(); return if (timed.isNotEmpty()) Lyrics(timed, true, timed.any { it.words.isNotEmpty() }, "Your file") else textLyrics(text, "Your file") }
     // Cancel the underlying request even if its response body has stalled.
     private suspend fun ask(url: String): JsonElement? {
         val text = suspendCancellableCoroutine<String?> { pending ->
