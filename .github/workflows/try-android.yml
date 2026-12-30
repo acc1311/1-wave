@@ -1,0 +1,42 @@
+name: Try the finished Android app
+on:
+  push:
+    branches: ['claude/project-thread-bdu4pz']
+    paths: ['.github/workflows/try-android.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  try:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env: { GH_TOKEN: "${{ github.token }}" }
+    steps:
+      - name: Emulator
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules; sudo udevadm control --reload-rules; sudo udevadm trigger --name-match=kvm
+          echo "ANDROID_USER_HOME=$HOME/.android" >> $GITHUB_ENV; echo "ANDROID_AVD_HOME=$HOME/.android/avd" >> $GITHUB_ENV; mkdir -p ~/.android/avd
+          S=$ANDROID_HOME/cmdline-tools/latest/bin; yes | $S/sdkmanager "emulator" "platform-tools" "build-tools;37.0.0" "system-images;android-35;google_apis;x86_64" > /dev/null
+          ANDROID_USER_HOME=$HOME/.android ANDROID_AVD_HOME=$HOME/.android/avd $S/avdmanager create avd -n t -k "system-images;android-35;google_apis;x86_64" -d pixel_7 </dev/null
+      - name: Upgrade from 2.0.17 and open
+        run: |
+          gh run download 52737187869 -R ${{ github.repository }} -n android-unsigned -D .
+          gh release download v2.0.17 -R ${{ github.repository }} -p '*Android*.apk'
+          keytool -genkeypair -keystore k.jks -storepass testtest -keypass testtest -alias t -keyalg RSA -validity 99 -dname CN=t
+          B=$ANDROID_HOME/build-tools/37.0.0
+          sign() { $B/apksigner sign --ks k.jks --ks-pass pass:testtest --out "$2" "$1"; }
+          sign phone-unsigned.apk new-phone.apk; sign tv-unsigned.apk new-tv.apk; sign 1-wave-2.0.17-Android.apk old-phone.apk; sign 1-wave-2.0.17-Android-TV.apk old-tv.apk
+          for f in phone tv; do $B/aapt2 dump badging new-$f.apk | grep -E "^package|dkVersion|native-code"; $B/zipalign -c -P 16 4 new-$f.apk && echo aligned; $B/aapt2 dump permissions new-$f.apk | grep uses-perm | sort > n; $B/aapt2 dump permissions old-$f.apk | grep uses-perm | sort > o; diff o n && echo same permissions; done
+          nohup $ANDROID_HOME/emulator/emulator -avd t -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -memory 4096 > emu.log 2>&1 &
+          A=$ANDROID_HOME/platform-tools/adb; timeout 600 $A wait-for-device; timeout 600 bash -c "until [ \"\$($A shell getprop sys.boot_completed | tr -d '\r')\" = 1 ]; do sleep 3; done"; sleep 20
+          bad=0
+          for x in "phone app.bbmplay.player LAUNCHER" "tv app.bbmplay.tv LEANBACK_LAUNCHER"; do set -- $x
+            $A install -g old-$1.apk; $A shell monkey -p $2 -c android.intent.category.$3 1 > /dev/null; sleep 25; $A shell pidof $2 && echo "old $1 opens"
+            $A install -r -g new-$1.apk; $A shell dumpsys package $2 | grep -m2 -E "versionName|firstInstall"; $A logcat -c
+            $A shell monkey -p $2 -c android.intent.category.$3 1 > /dev/null; sleep 30
+            $A shell pidof $2 && echo "NEW $1 OPENS" || bad=1
+            $A exec-out screencap -p > $1.png; convert $1.png -resize 420x420 -quality 55 $1.jpg; echo "PIC-$1 $(base64 -w0 $1.jpg)"
+            for i in 1 2 3; do $A shell monkey -p $2 -c android.intent.category.$3 --pct-syskeys 0 --throttle 250 -s $i 150 | tail -3; done; sleep 4
+            $A exec-out screencap -p > $1.png; convert $1.png -resize 420x420 -quality 55 $1.jpg; echo "PIC2-$1 $(base64 -w0 $1.jpg)"
+            $A logcat -d | grep -A25 "FATAL EXCEPTION\|ANR in $2" | head -60 | tee crash; [ -s crash ] && bad=1
+          done; exit $bad
