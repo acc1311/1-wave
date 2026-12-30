@@ -1,0 +1,255 @@
+diff --git a/shared/src/app/bbmplay/Importer.kt b/shared/src/app/bbmplay/Importer.kt
+index c530bf5..e6a40bf 100644
+--- a/shared/src/app/bbmplay/Importer.kt
++++ b/shared/src/app/bbmplay/Importer.kt
+@@ -56,6 +56,7 @@ class Importer(
+     var asked = ""; private set
+     fun ask(link: String): Boolean { if (link == asked) return true; if (_state.value.at !in listOf(Bringing.Idle, Bringing.Saved)) return false; asked = link; link(link); return true }
+     fun link(text: String, flac: Boolean = false) = begin(flac) { listOf(withContext(Dispatchers.Default) { Import.read(text) }) }
++    fun account(read: suspend () -> List<Import.Found>) = begin(false, read)
+     fun file(f: Picked, flac: Boolean = false) = begin(flac) { runInterruptible(Dispatchers.IO) { ListFiles.read(f) } }
+ 
+     private fun begin(flac: Boolean, read: suspend () -> List<Import.Found>) {
+diff --git a/shared/src/app/bbmplay/data/GoogleAccount.kt b/shared/src/app/bbmplay/data/GoogleAccount.kt
+new file mode 100644
+index 0000000..17343c7
+--- /dev/null
++++ b/shared/src/app/bbmplay/data/GoogleAccount.kt
+@@ -0,0 +1,98 @@
++package app.bbmplay.data
++
++import kotlinx.coroutines.delay
++import kotlinx.serialization.json.JsonElement
++import okhttp3.FormBody
++import okhttp3.Request
++import java.io.IOException
++
++/**
++ * Google sign-in with the official "TV and limited input devices" flow and the YouTube Data API, read only.
++ * The app never sees the password and keeps no cookies. It works the same on phone, TV and computer.
++ */
++object GoogleAccount {
++    private const val SCOPE = "https://www.googleapis.com/auth/youtube.readonly"
++    private const val API = "https://www.googleapis.com/youtube/v3"
++
++    class Code(val device: String, val user: String, val url: String, val seconds: Long, val interval: Long)
++    class Mine(val id: String, val name: String, val count: Long)
++
++    private val client by lazy { Net.client.newBuilder().cache(null).build() }
++
++    private suspend fun send(req: Request): Pair<Int, JsonElement?> = client.fetch(req) { r ->
++        r.code to runCatching { json.parseToJsonElement(r.body!!.string()) }.getOrNull()
++    }
++    private suspend fun post(url: String, vararg form: Pair<String, String>) =
++        send(Request.Builder().url(url).post(FormBody.Builder().apply { form.forEach { add(it.first, it.second) } }.build()).build())
++
++    suspend fun code(id: String): Code {
++        val (status, j) = post("https://oauth2.googleapis.com/device/code", "client_id" to id, "scope" to SCOPE)
++        val device = j["device_code"].str ?: throw IOException("Google refused the client ID ($status). It must be of the type TV and limited input devices.")
++        return Code(device, j["user_code"].str.orEmpty(), j["verification_url"].str ?: "https://www.google.com/device", j["expires_in"].long ?: 1800, j["interval"].long ?: 5)
++    }
++
++    /** Waits until the code is typed in on Google's page. Gives the refresh token. */
++    suspend fun await(id: String, secret: String, code: Code): String {
++        var wait = code.interval; val end = System.currentTimeMillis() + code.seconds * 1000
++        while (System.currentTimeMillis() < end) {
++            delay(wait * 1000)
++            val j = try {
++                post("https://oauth2.googleapis.com/token", "client_id" to id, "client_secret" to secret, "device_code" to code.device,
++                    "grant_type" to "urn:ietf:params:oauth:grant-type:device_code").second
++            } catch (e: IOException) { continue } // A phone in the browser may cut the line for a moment.
++            j["refresh_token"].str?.let { return it }
++            when (j["error"].str) {
++                "authorization_pending", null -> {}
++                "slow_down" -> wait += 5
++                "access_denied" -> throw IOException("Sign-in was declined.")
++                else -> throw IOException("Sign-in failed: ${j["error"].str}")
++            }
++        }
++        throw IOException("The code has expired. Start again.")
++    }
++
++    private suspend fun access(id: String, secret: String, refresh: String): String {
++        val j = post("https://oauth2.googleapis.com/token", "client_id" to id, "client_secret" to secret, "refresh_token" to refresh, "grant_type" to "refresh_token").second
++        return j["access_token"].str ?: throw IOException("Google sign-in has ended. Sign out and sign in again.")
++    }
++
++    suspend fun revoke(refresh: String) { post("https://oauth2.googleapis.com/revoke", "token" to refresh) }
++
++    private suspend fun pages(token: String, query: String, limit: Int): List<JsonElement> {
++        val all = ArrayList<JsonElement>(); var next: String? = null
++        do {
++            val url = "$API/$query&maxResults=50" + (next?.let { "&pageToken=$it" } ?: "")
++            val (status, j) = send(Request.Builder().url(url).header("Authorization", "Bearer $token").build())
++            if (status != 200) throw IOException(j["error"]["message"].str ?: "YouTube answered $status")
++            all += j["items"].list; next = j["nextPageToken"].str
++        } while (next != null && all.size < limit)
++        return all.take(limit)
++    }
++
++    suspend fun playlists(id: String, secret: String, refresh: String): List<Mine> =
++        pages(access(id, secret, refresh), "playlists?part=snippet,contentDetails&mine=true", 500).mapNotNull {
++            Mine(it["id"].str ?: return@mapNotNull null, it["snippet"]["title"].str.orEmpty(), it["contentDetails"]["itemCount"].long ?: 0)
++        }
++
++    private fun wanted(video: String, title: String, channel: String) =
++        Import.Wanted(title, channel.removeSuffix(" - Topic"), 0, video)
++
++    /** Liked videos of the Music category, then every playlist, in the form the importer takes. */
++    suspend fun library(id: String, secret: String, refresh: String): List<Import.Found> {
++        val token = access(id, secret, refresh)
++        val liked = pages(token, "videos?part=snippet&myRating=like", PlaylistFiles.LIMIT)
++            .filter { it["snippet"]["categoryId"].str == "10" }
++            .mapNotNull { v -> v["id"].str?.let { wanted(it, v["snippet"]["title"].str.orEmpty(), v["snippet"]["channelTitle"].str.orEmpty()) } }
++        val lists = pages(token, "playlists?part=snippet&mine=true", 500).mapNotNull { p ->
++            val list = p["id"].str ?: return@mapNotNull null
++            val songs = pages(token, "playlistItems?part=snippet&playlistId=$list", PlaylistFiles.LIMIT).mapNotNull { item ->
++                val s = item["snippet"]
++                // A deleted or private video has no owner.
++                val channel = s["videoOwnerChannelTitle"].str ?: return@mapNotNull null
++                s["resourceId"]["videoId"].str?.let { wanted(it, s["title"].str.orEmpty(), channel) }
++            }
++            if (songs.isEmpty()) null else Import.Found(p["snippet"]["title"].str.orEmpty(), songs, origin = "youtube:$list")
++        }
++        return (if (liked.isEmpty()) emptyList() else listOf(Import.Found("Liked on YouTube", liked, origin = "youtube:liked", liked = true))) + lists
++    }
++}
+diff --git a/shared/src/app/bbmplay/ui/Google.kt b/shared/src/app/bbmplay/ui/Google.kt
+new file mode 100644
+index 0000000..bca7cbb
+--- /dev/null
++++ b/shared/src/app/bbmplay/ui/Google.kt
+@@ -0,0 +1,100 @@
++package app.bbmplay.ui
++
++import androidx.compose.animation.*
++import androidx.compose.animation.core.*
++import androidx.compose.foundation.*
++import androidx.compose.foundation.gestures.*
++import androidx.compose.foundation.interaction.*
++import androidx.compose.foundation.layout.*
++import androidx.compose.foundation.lazy.*
++import androidx.compose.foundation.shape.*
++import androidx.compose.foundation.text.BasicTextField
++import androidx.compose.foundation.text.KeyboardActions
++import androidx.compose.foundation.text.KeyboardOptions
++import androidx.compose.material3.*
++import androidx.compose.runtime.*
++import androidx.compose.ui.*
++import androidx.compose.ui.draw.*
++import androidx.compose.ui.focus.*
++import androidx.compose.ui.geometry.*
++import androidx.compose.ui.graphics.*
++import androidx.compose.ui.graphics.drawscope.*
++import androidx.compose.ui.graphics.vector.ImageVector
++import androidx.compose.ui.input.key.*
++import androidx.compose.ui.input.pointer.*
++import androidx.compose.ui.layout.*
++import androidx.compose.ui.platform.*
++import androidx.compose.ui.semantics.*
++import androidx.compose.ui.text.TextStyle
++import androidx.compose.ui.text.font.FontWeight
++import androidx.compose.ui.text.input.ImeAction
++import androidx.compose.ui.text.style.TextOverflow
++import androidx.compose.ui.unit.*
++import app.bbmplay.*
++import app.bbmplay.data.*
++import coil3.compose.AsyncImage
++import coil3.compose.LocalPlatformContext
++import coil3.request.ImageRequest
++import dev.chrisbanes.haze.*
++import kotlin.math.*
++import app.bbmplay.audio.*
++import kotlinx.coroutines.*
++import androidx.compose.ui.window.Dialog
++import androidx.compose.ui.window.DialogProperties
++
++/** Sign in with a code on Google's own page, then bring the library through the usual import and its review. */
++@Composable internal fun GoogleSignIn(app: Bbm, sc: Modifier, close: () -> Unit) {
++    val p = paint; val scope = rememberCoroutineScope()
++    var id by remember { mutableStateOf(app.platform.secret("google.id").orEmpty()) }
++    var secret by remember { mutableStateOf(app.platform.secret("google.secret").orEmpty()) }
++    var token by remember { mutableStateOf(app.platform.secret("google.token")) }
++    var code by remember { mutableStateOf<GoogleAccount.Code?>(null) }
++    var say by remember { mutableStateOf<String?>(null) }
++    var job by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
++    Column(sc.padding(horizontal = 24.dp).padding(bottom = 24.dp)) {
++        T("Google account", Type.head, Modifier.padding(vertical = 8.dp))
++        T("Read only access to your YouTube playlists and liked songs. Your password is typed on Google's page, never here.", Type.body, color = p.soft, lines = 5)
++        Spacer(Modifier.height(14.dp))
++        val shown = code
++        if (token != null) {
++            Pill("Bring my YouTube library", filled = true, big = true, modifier = Modifier.fillMaxWidth()) {
++                val i = id; val s = secret; val t = token ?: return@Pill
++                // An import that is still open is shown, not thrown away.
++                if (app.importer.state.value.at in listOf(Bringing.Idle, Bringing.Saved)) app.importer.account { GoogleAccount.library(i, s, t) } else app.say("Finish the open import first")
++                close(); app.nav.go(Page.ImportPage())
++            }
++            Spacer(Modifier.height(10.dp))
++            Pill("Sign out", big = true, modifier = Modifier.fillMaxWidth()) {
++                val old = token; token = null; app.platform.secret("google.token", null)
++                scope.launch { try { old?.let { GoogleAccount.revoke(it) }; app.say("Signed out") } catch (e: CancellationException) { throw e } catch (e: Exception) { app.say(plain(e)) } }
++            }
++        } else if (shown != null) {
++            T("Enter this code on " + shown.url, Type.body, lines = 3)
++            T(shown.user, Type.head, Modifier.padding(vertical = 12.dp))
++            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
++                Pill("Copy code", big = true, modifier = Modifier.weight(1f)) { app.platform.copy(shown.user) }
++                Pill("Open page", filled = true, big = true, modifier = Modifier.weight(1f)) { app.platform.open(shown.url) }
++            }
++        } else {
++            Field(id, "OAuth client ID", icon = Icons.Rounded.Person, action = ImeAction.Next) { id = it }
++            Spacer(Modifier.height(10.dp))
++            Field(secret, "OAuth client secret", icon = Icons.Rounded.Key, secret = true, action = ImeAction.Done) { secret = it }
++            Spacer(Modifier.height(18.dp))
++            Pill("Sign in with Google", filled = true, big = true, modifier = Modifier.fillMaxWidth()) {
++                val i = id.trim(); val s = secret.trim()
++                if (i.isEmpty() || s.isEmpty()) say = "Fill in both fields."
++                else if (job?.isActive != true) job = scope.launch {
++                    try {
++                        say = "Connecting…"
++                        val c = GoogleAccount.code(i); code = c; say = "Waiting for Google…"
++                        val t = GoogleAccount.await(i, s, c)
++                        app.platform.secret("google.id", i); app.platform.secret("google.secret", s); app.platform.secret("google.token", t)
++                        id = i; secret = s; token = t; say = null
++                    } catch (e: CancellationException) { throw e } catch (e: Exception) { say = plain(e) }
++                    code = null
++                }
++            }
++        }
++        say?.let { T(it, Type.small, Modifier.padding(top = 10.dp), p.accent, 3) }
++    }
++}
+diff --git a/shared/src/app/bbmplay/ui/Menus.kt b/shared/src/app/bbmplay/ui/Menus.kt
+index d833c5f..8ffa37e 100644
+--- a/shared/src/app/bbmplay/ui/Menus.kt
++++ b/shared/src/app/bbmplay/ui/Menus.kt
+@@ -42,7 +42,7 @@ import kotlinx.coroutines.*
+ import androidx.compose.ui.window.Dialog
+ import androidx.compose.ui.window.DialogProperties
+ 
+-sealed interface Menu { data class ForSong(val t: Track, val playing: Boolean = false, val list: String? = null) : Menu; data class ForCard(val c: Card) : Menu; data class Add(val t: List<Track>) : Menu; data object Sleep : Menu; data object Controls : Menu; data object StudioMenu : Menu; data object Loads : Menu; data object Where : Menu; data class Name(val p: Playlist?, val t: List<Track> = emptyList()) : Menu; data class Ask(val title: String, val text: String, val yes: String, val run: () -> Unit) : Menu; /** What a longer press on a button offers. */ data class Quick(val title: String, val sub: String = "", val art: String? = null, val acts: List<QuickAct>) : Menu; data object Headphones : Menu; data object Update : Menu; data object ServerMenu : Menu; data class Pick(val title: String, val options: List<String>, val chosen: Int, val run: (Int) -> Unit) : Menu }
++sealed interface Menu { data class ForSong(val t: Track, val playing: Boolean = false, val list: String? = null) : Menu; data class ForCard(val c: Card) : Menu; data class Add(val t: List<Track>) : Menu; data object Sleep : Menu; data object Controls : Menu; data object StudioMenu : Menu; data object Loads : Menu; data object Where : Menu; data class Name(val p: Playlist?, val t: List<Track> = emptyList()) : Menu; data class Ask(val title: String, val text: String, val yes: String, val run: () -> Unit) : Menu; /** What a longer press on a button offers. */ data class Quick(val title: String, val sub: String = "", val art: String? = null, val acts: List<QuickAct>) : Menu; data object Headphones : Menu; data object Update : Menu; data object ServerMenu : Menu; data object GoogleMenu : Menu; data class Pick(val title: String, val options: List<String>, val chosen: Int, val run: (Int) -> Unit) : Menu }
+ class QuickAct(val icon: ImageVector, val name: String, val sub: String? = null, val on: Boolean = false, val stays: Boolean = false, val go: () -> Unit)
+ val LocalMenu = staticCompositionLocalOf<(Menu?) -> Unit> { {} }
+ 
+@@ -100,6 +100,7 @@ val LocalMenu = staticCompositionLocalOf<(Menu?) -> Unit> { {} }
+         Menu.StudioMenu -> StudioView(Modifier.weight(1f, false), PaddingValues(bottom = 24.dp), close)
+         Menu.Headphones -> HeadphonePicker(close)
+         Menu.Update -> UpdateView(close)
++        Menu.GoogleMenu -> GoogleSignIn(app, sc, close)
+         Menu.ServerMenu -> { var h by remember { mutableStateOf(d.settings.serverHost) }; var u by remember { mutableStateOf(d.settings.serverUser) }; var pw by remember { mutableStateOf("") }; var say by remember { mutableStateOf<String?>(null) }; val s2 = rememberCoroutineScope(); Column(sc.padding(horizontal = 24.dp).padding(bottom = 24.dp)) { T("Your music server", Type.head, Modifier.padding(vertical = 8.dp)); T("Navidrome, Gonic, Ampache and others that speak Subsonic. Files play as they are, lossless included. The password stays on this device.", Type.body, color = p.soft, lines = 5); Spacer(Modifier.height(14.dp)); Field(h, "Address, such as https://music.example.com", icon = Icons.Rounded.Dns, action = ImeAction.Next) { h = it }; Spacer(Modifier.height(10.dp)); Field(u, "User", icon = Icons.Rounded.Person, action = ImeAction.Next) { u = it }; Spacer(Modifier.height(10.dp)); Field(pw, "Password", icon = Icons.Rounded.Key, secret = true, action = ImeAction.Done) { pw = it }; say?.let { T(it, Type.small, Modifier.padding(top = 10.dp), p.accent, 3) }; Spacer(Modifier.height(18.dp))
+             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) { if (d.settings.serverHost.isNotEmpty()) Pill("Forget", big = true, modifier = Modifier.weight(1f)) { app.library.settings { it.copy(serverHost = "", serverUser = "") }; app.platform.secret("server", null); forgetPages(); close() }; Pill("Connect", filled = true, big = true, modifier = Modifier.weight(1f)) { val host = h.trim().let { if ("://" in it) it else "https://$it" }; say = "Connecting…"; s2.launch { try { Server(host, u.trim(), pw).ping(); app.platform.secret("server", pw); app.library.settings { it.copy(serverHost = host, serverUser = u.trim()) }; forgetPages(); app.say("Connected"); close() } catch (e: CancellationException) { throw e } catch (e: Exception) { say = plain(e) } } } } } }
+     } }
+diff --git a/shared/src/app/bbmplay/ui/Settings.kt b/shared/src/app/bbmplay/ui/Settings.kt
+index daeb8c3..a1e1a94 100644
+--- a/shared/src/app/bbmplay/ui/Settings.kt
++++ b/shared/src/app/bbmplay/ui/Settings.kt
+@@ -179,6 +179,7 @@ private fun SettingsContent() { val app = LocalApp.current; val d by app.library
+             if (part == "Music") {
+                 item { Group("Your music") {
+                     Go("Your music server", if (s.serverHost.isEmpty()) "Navidrome and other Subsonic servers, lossless" else s.serverHost.substringAfter("://"), Icons.Rounded.Dns) { menu(Menu.ServerMenu) }
++                    Go("Google account", "Your YouTube playlists and liked songs", Icons.Rounded.Person) { menu(Menu.GoogleMenu) }
+                     Go("Bring your music", "Playlists and liked songs from Spotify, Apple Music, YouTube Music, Deezer, Tidal or a file", Icons.Rounded.FileDownload) { app.nav.go(Page.ImportPage()) }
+                     Toggle("Find missing covers", "Looks up the title of your own file when it has no picture or no singer", s.findCovers) { set { it.copy(findCovers = !it.findCovers) } }
+                 } }
