@@ -54,45 +54,6 @@ interface CarOptions {
     fun useBluetoothCar(on: Boolean)
 }
 
-/** One subject of the settings, with its sign. */
-private class Subject(val id: String, val name: String, val icon: ImageVector, val now: String = "") {
-    val summary get() = when (id) {
-        "Look" -> "Theme, font and colours"
-        "Player" -> "Artwork and player style"
-        "Lyrics" -> "Language, size and timing"
-        "Sound" -> "Volume, quality and Studio"
-        "Car" -> "Android Auto and playback"
-        "Music" -> "Region, discovery and servers"
-        "Network" -> "DNS and hostname privacy"
-        "Downloads" -> "Quality, folders and cache"
-        "Backup" -> "Listening history and data"
-        else -> "Version and automatic updates"
-    }
-    private val keywords get() = when (id) {
-        "Look" -> "light dark black amoled color glass navigation bar touch like accent effects typography typeface family figtree inter serif sans monospace"
-        "Player" -> "cover record orbit vinyl background motion lock screen floating small mini player picture in picture pip"
-        "Lyrics" -> "Hinglish Hindi Punjabi Urdu script sync words notification font delay"
-        "Sound" -> "app volume streaming equaliser equalizer eq audio mobile data wifi wi-fi quiet night bluetooth speaker mute"
-        "Car" -> "autoplay sound connection bluetooth manual mode"
-        "Music" -> "country recommendations region charts radio explicit covers playlists import spotify navidrome subsonic"
-        "Network" -> "dns resolver https doh private device connection internet " + DnsMode.entries.joinToString(" ") { it.label }
-        "Downloads" -> "offline storage folder location wifi wi-fi clear memory files"
-        "Backup" -> "save import export restore forget clear"
-        else -> "install background download check"
-    }
-    val group get() = when (id) {
-        "Look", "Player", "Lyrics" -> "Appearance and player"
-        "Car", "Sound" -> "Playback"
-        "Music", "Downloads" -> "Music and library"
-        "Network", "Backup" -> "Network and privacy"
-        else -> "App updates"
-    }
-    fun matches(terms: List<String>): Boolean {
-        val index = listOf(name, summary, keywords, now, group).joinToString(" ")
-        return terms.all { index.contains(it, ignoreCase = true) }
-    }
-}
-
 /** A sign on a small lens of clear glass, drawn with the same fine line as those of the bar. [on] is on the bright field of what is chosen. */
 @Composable internal fun Lens(i: ImageVector, size: Dp = 38.dp, on: Boolean = false, turn: () -> Float = { 0f }) { val p = paint; 
     val shape = RoundedCornerShape(30)
@@ -138,13 +99,10 @@ fun SettingsView() {
 @Composable
 private fun SettingsContent() { val app = LocalApp.current; val d by app.library.data.collectAsState(); val s = d.settings; val p = paint; val menu = LocalMenu.current; val form = LocalForm.current; val still = LocalStill.current; fun set(f: (Settings) -> Settings) = app.library.settings(f)
     val sc = rememberCoroutineScope(); val both = LocalWide.current
-    val subjects = listOfNotNull(Subject("Look", "Appearance", Icons.Rounded.Contrast, Looks[s.look.ordinal]), Subject("Player", "Player", Icons.Rounded.PlayArrow, s.stage.name.let { if (it == "Vinyl") "Record" else it }), Subject("Lyrics", "Lyrics", Icons.Rounded.Lyrics), Subject("Sound", "Sound", Icons.Rounded.GraphicEq, s.quality.label),
-        if (form == Form.Phone) Subject("Car", "In the car", Icons.Rounded.DirectionsCar, if (app.car) "Connected" else "") else null, Subject("Music", "Music", Icons.Rounded.MusicNote, Regions.firstOrNull { it.first == (s.region ?: app.platform.country) }?.second.orEmpty()), Subject("Downloads", "Downloads", Icons.Rounded.Download, s.downloads.label),
-        Subject("Network", "Network", Icons.Rounded.Dns, s.dns.label),
-        Subject("Backup", "Backup and privacy", Icons.Rounded.SettingsBackupRestore), Subject("App", "Updates", Icons.Rounded.SystemUpdateAlt, app.updates.found?.let { "${it.version} is here" } ?: app.platform.version))
+    val subjects = Subject.entries.filter { it.here(form) }; val outer = LocalSeek.current; val seek = remember { outer ?: Seek() }
     var open by app.nav::part; val here = subjects.firstOrNull { it.id == open } ?: if (both) subjects[0] else null
-    @Composable fun Group(title: String, foot: String? = null, body: @Composable () -> Unit) { Column(Modifier.widthIn(max = 720.dp + side() * 2).fillMaxWidth().padding(horizontal = side(), vertical = 10.dp)) { T(title, Type.small.copy(fontWeight = FontWeight.SemiBold), Modifier.padding(start = 18.dp, bottom = 8.dp).semantics { heading() }, p.soft); Grouped(Modifier, radius = 24.dp) { body() }; if (foot != null) T(foot, Type.small, Modifier.padding(start = 18.dp, end = 18.dp, top = 8.dp), p.soft, 2) } }
-    @Composable fun Go(name: String, about: String?, i: ImageVector, f: () -> Unit) = Row(Modifier.fillMaxWidth().tap(RoundedCornerShape(16.dp), sink = 0.985f, onClick = f).padding(vertical = 14.dp, horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) { Lens(i, 36.dp); Spacer(Modifier.width(14.dp)); Column(Modifier.weight(1f)) { T(name, Type.item); if (about != null) T(about, Type.small, color = p.soft, lines = 3) }; Ic(Icons.AutoMirrored.Rounded.KeyboardArrowRight, 22.dp, p.faint) }
+    @Composable fun Group(title: String, foot: String? = null, body: @Composable () -> Unit) { Column(Modifier.widthIn(max = 720.dp + side() * 2).fillMaxWidth().padding(horizontal = side(), vertical = 10.dp).found(title, group = true)) { T(title, Type.small.copy(fontWeight = FontWeight.SemiBold), Modifier.padding(start = 18.dp, bottom = 8.dp).semantics { heading() }, p.soft); Grouped(Modifier, radius = 24.dp) { body() }; if (foot != null) T(foot, Type.small, Modifier.padding(start = 18.dp, end = 18.dp, top = 8.dp), p.soft, 2) } }
+    @Composable fun Go(name: String, about: String?, i: ImageVector, f: () -> Unit) = Row(Modifier.fillMaxWidth().found(name).tap(RoundedCornerShape(16.dp), sink = 0.985f, onClick = f).padding(vertical = 14.dp, horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) { Lens(i, 36.dp); Spacer(Modifier.width(14.dp)); Column(Modifier.weight(1f)) { T(name, Type.item); if (about != null) T(about, Type.small, color = p.soft, lines = 3) }; Ic(Icons.AutoMirrored.Rounded.KeyboardArrowRight, 22.dp, p.faint) }
     // One subject: nothing to wade through.
     @Composable fun Body(part: String) { key(part) {
             @Composable fun item(what: @Composable () -> Unit) = what()
@@ -221,10 +179,32 @@ private fun SettingsContent() { val app = LocalApp.current; val d by app.library
                 } }
             }
             if (part == "Music") {
-                item { Group("Your music") { val r = s.region ?: app.platform.country; Choice("Country", Regions.map { it.second }, Regions.indexOfFirst { it.first == r }, "For charts, new releases and radio") { i -> YtMusic.region = Regions[i].first; forgetPages(); set { it.copy(region = Regions[i].first) } }; Toggle("Find missing covers", "Looks up the title of your own file when it has no picture or no singer", s.findCovers) { set { it.copy(findCovers = !it.findCovers) } }; Toggle("Learn what I love", "From what you play, finish, repeat, like and leave. It never leaves this device", s.learns) { set { it.copy(learns = !it.learns) } }; Toggle("Leave out explicit songs", "Filter explicit songs from recommendations", s.hideExplicit) { set { it.copy(hideExplicit = !it.hideExplicit) } }; Go("Your music server", if (s.serverHost.isEmpty()) "Navidrome and other Subsonic servers, lossless" else s.serverHost.substringAfter("://"), Icons.Rounded.Dns) { menu(Menu.ServerMenu) }; if (form != Form.Tv) Go("Bring playlists", "From Spotify, Apple Music, Deezer, Tidal, JioSaavn or a file", Icons.Rounded.FileDownload) { app.nav.go(Page.ImportPage()) } } }
+                item { Group("Your music") {
+                    Go("Your music server", if (s.serverHost.isEmpty()) "Navidrome and other Subsonic servers, lossless" else s.serverHost.substringAfter("://"), Icons.Rounded.Dns) { menu(Menu.ServerMenu) }
+                    if (form != Form.Tv) Go("Bring playlists", "From Spotify, Apple Music, Deezer, Tidal, JioSaavn or a file", Icons.Rounded.FileDownload) { app.nav.go(Page.ImportPage()) }
+                    Toggle("Find missing covers", "Looks up the title of your own file when it has no picture or no singer", s.findCovers) { set { it.copy(findCovers = !it.findCovers) } }
+                } }
+                item { Group("Discover") {
+                    val r = s.region ?: app.platform.country
+                    Choice("Country", Regions.map { it.second }, Regions.indexOfFirst { it.first == r }, "For charts, new releases and radio") { i -> YtMusic.region = Regions[i].first; forgetPages(); set { it.copy(region = Regions[i].first) } }
+                    Toggle("Learn what I love", "From what you play, finish, repeat, like and leave. It never leaves this device", s.learns) { set { it.copy(learns = !it.learns) } }
+                    Toggle("Leave out explicit songs", "Filter explicit songs from recommendations", s.hideExplicit) { set { it.copy(hideExplicit = !it.hideExplicit) } }
+                } }
             }
             if (part == "Downloads") {
-                item { Group("Storage and quality") { Choice("Quality of downloads", Quality.entries.map { it.label }, s.downloads.ordinal) { i -> set { it.copy(downloads = Quality.entries[i]) } }; if (form == Form.Phone) Toggle("Only on Wi-Fi", "", s.downloadWifi) { set { it.copy(downloadWifi = !it.downloadWifi) } }; run { val menu = LocalMenu.current; val now by produceState("", s.downloadPlace) { value = withContext(Dispatchers.IO) { app.platform.placed(s.downloadPlace).name } }; Go("Download location", now, Icons.Rounded.Folder) { menu(Menu.Where) } }; Choice("Simultaneous downloads", listOf("1", "2", "3", "4"), s.downloadMany - 1, "More is quicker on a fast line") { i -> set { it.copy(downloadMany = i + 1) } }; val sizes = listOf(256, 512, 1024, 2048, 5120, 10240); Choice("Playback cache size", sizes.map { if (it < 1024) "$it MB" else "${it / 1024} GB" }, sizes.indexOf(s.cacheMb), "Songs you heard play again without the network") { i -> set { it.copy(cacheMb = sizes[i]) } }; var used by remember { mutableStateOf<Long?>(null) }; LaunchedEffect(Unit) { used = withContext(Dispatchers.IO) { app.songs.size } }; Go("Clear playback cache", used?.let { "${it shr 20} MB in use" }, Icons.Rounded.CleaningServices) { app.songs.clear(); used = 0; app.say("Emptied") } } }
+                item { Group("Downloads") {
+                    Choice("Quality of downloads", Quality.entries.map { it.label }, s.downloads.ordinal) { i -> set { it.copy(downloads = Quality.entries[i]) } }
+                    if (form == Form.Phone) Toggle("Only on Wi-Fi", "", s.downloadWifi) { set { it.copy(downloadWifi = !it.downloadWifi) } }
+                    run { val menu = LocalMenu.current; val now by produceState("", s.downloadPlace) { value = withContext(Dispatchers.IO) { app.platform.placed(s.downloadPlace).name } }; Go("Download location", now, Icons.Rounded.Folder) { menu(Menu.Where) } }
+                    Choice("Simultaneous downloads", listOf("1", "2", "3", "4"), s.downloadMany - 1, "More is quicker on a fast line") { i -> set { it.copy(downloadMany = i + 1) } }
+                } }
+                item { Group("Playback cache") {
+                    val sizes = listOf(256, 512, 1024, 2048, 5120, 10240)
+                    Choice("Playback cache size", sizes.map { if (it < 1024) "$it MB" else "${it / 1024} GB" }, sizes.indexOf(s.cacheMb), "Songs you heard play again without the network") { i -> set { it.copy(cacheMb = sizes[i]) } }
+                    var used by remember { mutableStateOf<Long?>(null) }
+                    LaunchedEffect(Unit) { used = withContext(Dispatchers.IO) { app.songs.size } }
+                    Go("Clear playback cache", used?.let { "${it shr 20} MB in use" }, Icons.Rounded.CleaningServices) { app.songs.clear(); used = 0; app.say("Emptied") }
+                } }
             }
             if (part == "Network") {
                 item {
@@ -250,23 +230,36 @@ private fun SettingsContent() { val app = LocalApp.current; val d by app.library
     @Composable fun panelInsets() = if (both) pads() else PaddingValues(
         top = 4.dp, bottom = LocalFoot.current + 24.dp
     )
+    /** The head of a category where the list stays at the side: its sign, its name, and what is in it. */
+    @Composable fun Head(x: Subject) = Row(Modifier.fillMaxWidth().padding(horizontal = side(), vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Lens(x.icon, 46.dp); Spacer(Modifier.width(14.dp))
+        Column(Modifier.weight(1f)) { T(x.title, Type.title.copy(fontSize = 28.sp), Modifier.semantics { heading() }); T(x.about, Type.small, color = p.soft, lines = 2) }
+    }
     @Composable fun Detail(x: Subject, modifier: Modifier) = key(x.id) {
         Rows(modifier, contentPadding = panelInsets()) {
-            if (both) item { PageTop(x.name, false) }
+            if (both) item { Head(x) }
             item { Column { Body(x.id) } }
         }
     }
+    val tv = form == Form.Tv; val byKeys = LocalKeys.current.value || tv
     var query by rememberSaveable { mutableStateOf("") }
-    val terms = query.trim().split(' ').filter { it.isNotBlank() }
-    val visible = subjects.filter { it.matches(terms) }
+    val asked = query.isNotBlank()
+    val found = remember(query, form, s, app.updates.found) { seekSettings(query, subjects, allSettings(app, form)) }
     val focus = LocalFocusManager.current
     val jump = remember { mutableStateOf<Pair<Int, Long>?>(null) }; val going = remember { mutableStateOf(false) }
     fun choose(x: Subject) {
-        if (form != Form.Tv) focus.clearFocus()
+        if (open == x.id && both) { if (!tv) jump.value = subjects.indexOf(x) to System.nanoTime(); return }
         open = x.id
-        if (both && form != Form.Tv) jump.value = subjects.indexOf(x) to System.nanoTime()
+        if (both && !tv) jump.value = subjects.indexOf(x) to System.nanoTime()
     }
-    OnBack(query.isNotEmpty() && (both || here == null)) {
+    fun choose(x: Found) {
+        if (!byKeys) focus.clearFocus()
+        val go = x.place?.go; if (go != null) return go(app)
+        choose(x.subject); seek.wanted = x.place
+    }
+    // A row that isn't there on this device is not waited for.
+    LaunchedEffect(seek.wanted) { if (seek.wanted != null) { delay(4000); seek.wanted = null } }
+    OnBack(asked && (both || here == null)) {
         query = ""
         focus.clearFocus()
     }
@@ -280,119 +273,124 @@ private fun SettingsContent() { val app = LocalApp.current; val d by app.library
                 find = false
             }
         }
-        Field(query, "Search settings", modifier.fillMaxWidth(), focus = searchFocus, onDone = {
-            if (visible.size == 1) choose(visible.first())
-            else if (form == Form.Tv) focus.moveFocus(FocusDirection.Down)
+        Field(query, "Search settings", modifier.fillMaxWidth().onPreviewKeyEvent { e -> e.key == Key.DirectionDown && e.type == KeyEventType.KeyDown && focus.moveFocus(FocusDirection.Down) }, focus = searchFocus, onDone = {
+            if (tv) focus.moveFocus(FocusDirection.Down)
+            else if (found.isNotEmpty() && (form == Form.Desk || found.size == 1)) choose(found.first())
             else focus.clearFocus()
         }, onChange = { query = it })
     }
-    @Composable fun NoMatches() {
-        T("No settings found. Try a different word.", Type.body, Modifier.padding(16.dp), p.soft, lines = 3)
-    }
-    @Composable fun CategoryIcon(x: Subject) {
-        Lens(x.icon, if (form == Form.Tv) 44.dp else if (both) 36.dp else 40.dp)
-    }
     @Composable fun Brand(modifier: Modifier) {
-        val shape = RoundedCornerShape(26.dp)
-        Column(
-            modifier.fillMaxWidth().tap(shape, label = "About 1-wave") { app.nav.go(Page.About) }
-                .raisedCard(shape).padding(if (both) 14.dp else 18.dp)
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Logo(if (both) 44.dp else 58.dp)
-                Spacer(Modifier.width(14.dp))
-                Column(Modifier.weight(1f)) {
-                    T("1-wave", Type.head)
-                    Spacer(Modifier.height(3.dp))
-                    Premium(size = 11f)
-                }
-                Ic(Icons.AutoMirrored.Rounded.KeyboardArrowRight, 24.dp, p.soft)
+        val shape = RoundedCornerShape(24.dp)
+        Row(modifier.fillMaxWidth().tap(shape, sink = 0.985f, label = "About 1-wave") { app.nav.go(Page.About) }.raisedCard(shape).padding(if (both) 10.dp else 14.dp), verticalAlignment = Alignment.CenterVertically) {
+            Logo(if (both) 38.dp else 50.dp)
+            Spacer(Modifier.width(if (both) 11.dp else 14.dp))
+            Column(Modifier.weight(1f)) {
+                Row(verticalAlignment = Alignment.CenterVertically) { T("1-wave", if (both) Type.item else Type.head, Modifier.weight(1f, false)); Spacer(Modifier.width(9.dp)); Premium(size = if (both) 10f else 11f) }
+                T("Made by $MAKER", Type.small, Modifier.padding(top = 2.dp), p.soft, lines = 2)
             }
-            T("Made by " + MAKER, Type.small, Modifier.padding(top = 10.dp), p.soft, lines = 2)
+            Ic(Icons.AutoMirrored.Rounded.KeyboardArrowRight, 21.dp, p.faint)
         }
     }
-    val lastCategory = remember { mutableStateOf<FocusRequester?>(null) }
-    @Composable fun CategoryRow(x: Subject, last: Boolean) {
-        val chosen = both && x.id == here?.id
-        val shape = RoundedCornerShape(24.dp)
-        val handle = remember { FocusRequester() }
-        val touch = Modifier.fillMaxWidth().focusRequester(handle).onFocusChanged {
-            if (it.isFocused) lastCategory.value = handle
-        }.tap(shape, sink = 0.985f, role = if (both) Role.Tab else Role.Button, label = x.name) {
-            choose(x)
-        }.semantics { if (both) selected = chosen }
+    /** The row of the list one was on last, and the one that is open: the ways back into the list. */
+    val last = remember { mutableStateOf<FocusRequester?>(null) }; val chosenRow = remember { mutableStateOf<FocusRequester?>(null) }
+    /** The ways into a category: where they stand below one another, each has its own. */
+    val into = remember { FocusRequester() }; val sections = remember { Subject.entries.associateWith { FocusRequester() } }
+    fun enter() = runCatching { (if (tv) into else sections.getValue(here!!)).requestFocus() }
+    val spot = LocalSpot.current
+    /** One line of the list: a category, or something the search found. */
+    @Composable fun Line(icon: ImageVector, name: String, about: String?, now: String, chosen: Boolean, end: Boolean, reached: (() -> Unit)?, pick: () -> Unit) {
+        val shape = RoundedCornerShape(if (both) 16.dp else 20.dp); val handle = remember { FocusRequester() }
+        if (chosen) DisposableEffect(Unit) { chosenRow.value = handle; if (tv && spot != null && spot.value == null) spot.value = handle; onDispose { if (chosenRow.value === handle) chosenRow.value = null } }
+        DisposableEffect(Unit) { onDispose { if (last.value === handle) last.value = null } }
+        var on by remember { mutableStateOf(false) }
+        // A remote and the arrow keys show a category as soon as they are on it; those who only pass by open nothing.
+        if (reached != null && byKeys && on && !chosen) LaunchedEffect(Unit) { delay(180); reached() }
         Row(
-            touch.then(if (chosen) Modifier.background(p.text.copy(.09f), shape).reflectiveRim(shape, p.dark) else Modifier)
-                .heightIn(min = if (both) 62.dp else 72.dp)
-                .padding(start = if (both) 9.dp else 12.dp),
+            Modifier.fillMaxWidth().focusRequester(handle).onFocusChanged { on = it.isFocused; if (it.isFocused) last.value = handle }
+                .tap(shape, sink = 0.985f, role = if (both && reached != null) Role.Tab else Role.Button, label = name, onClick = pick)
+                .semantics { if (both && reached != null) selected = chosen }
+                .then(if (chosen) Modifier.background(p.text.copy(.10f), shape) else Modifier)
+                .heightIn(min = if (tv) 54.dp else if (both) 48.dp else 68.dp).padding(start = if (both) 8.dp else 12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            CategoryIcon(x)
-            Spacer(Modifier.width(if (both) 10.dp else 14.dp))
+            Lens(icon, if (tv) 36.dp else if (both) 32.dp else 40.dp, on = chosen)
+            Spacer(Modifier.width(if (both) 11.dp else 14.dp))
             Row(Modifier.weight(1f).drawBehind {
-                if (!last && !chosen) drawLine(p.line, Offset(0f, size.height), Offset(size.width, size.height), 1.dp.toPx())
-            }.padding(vertical = if (both) 9.dp else 12.dp).padding(end = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (!end && !both) drawLine(p.line, Offset(0f, size.height), Offset(size.width, size.height), 1.dp.toPx())
+            }.heightIn(min = if (both) 0.dp else 68.dp).padding(vertical = 8.dp).padding(end = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    T(x.name, Type.item, lines = 2)
-                    T(x.summary, Type.small, Modifier.padding(top = 2.dp), color = p.soft, lines = 3)
+                    T(name, Type.item, lines = 2)
+                    if (about != null) T(about, Type.small, Modifier.padding(top = 1.dp), color = p.soft, lines = 2)
                 }
-                if (!both || chosen) {
-                    Spacer(Modifier.width(6.dp))
-                    Ic(Icons.AutoMirrored.Rounded.KeyboardArrowRight, 21.dp, if (chosen) p.text else p.soft)
-                }
+                if (now.isNotEmpty() && LocalDensity.current.fontScale < 1.3f) T(now, Type.small, Modifier.padding(start = 8.dp).widthIn(max = 96.dp), if (chosen) p.text else p.soft)
+                if (!both) { Spacer(Modifier.width(3.dp)); Ic(Icons.AutoMirrored.Rounded.KeyboardArrowRight, 20.dp, p.faint) }
             }
         }
     }
-    @Composable fun CategoryPanel(title: String, entries: List<Subject>, modifier: Modifier = Modifier) {
-        Column(modifier.fillMaxWidth().padding(vertical = 8.dp)) {
-            T(title, Type.small.copy(fontWeight = FontWeight.SemiBold),
-                Modifier.padding(start = 14.dp, bottom = 7.dp).semantics { heading() }, p.soft)
-            Column(Modifier.fillMaxWidth().background(p.panel, RoundedCornerShape(24.dp)).padding(5.dp)) {
-                entries.forEachIndexed { i, x -> key(x.id) { CategoryRow(x, i == entries.lastIndex) } }
-            }
+    @Composable fun Panel(title: String, modifier: Modifier = Modifier, body: @Composable () -> Unit) {
+        Column(modifier.fillMaxWidth().padding(vertical = if (both) 6.dp else 8.dp)) {
+            T(title, Type.small.copy(fontWeight = FontWeight.SemiBold), Modifier.padding(start = 14.dp, bottom = 6.dp).semantics { heading() }, p.soft)
+            Column(Modifier.fillMaxWidth().background(p.panel, RoundedCornerShape(if (both) 20.dp else 24.dp)).padding(4.dp)) { body() }
         }
     }
-    if (both) Row(Modifier.fillMaxSize()) {
+    @Composable fun Shelf(title: String, entries: List<Subject>, modifier: Modifier = Modifier) = Panel(title, modifier) {
+        entries.forEachIndexed { i, x -> key(x.id) { Line(x.icon, x.title, if (both) null else x.about, x.now(app, s), both && x == here, i == entries.lastIndex, if (both) ({ choose(x) }) else null) {
+            if (both && tv) { if (open != x.id) choose(x); enter() } else choose(x)
+        } } }
+    }
+    @Composable fun Results(modifier: Modifier = Modifier) {
+        if (found.isEmpty()) Column(modifier.fillMaxWidth().padding(vertical = 28.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Lens(Icons.Rounded.Search, 46.dp); T("No settings found", Type.item, Modifier.padding(top = 12.dp)); T("Try a different word", Type.small, color = p.soft)
+        } else Panel(if (found.size == 1) "1 result" else "${found.size} results", modifier) {
+            found.forEachIndexed { i, x -> key(x.key) { Line(x.subject.icon, x.name, x.place?.let { it.at.ifEmpty { x.subject.title } } ?: x.subject.about, "", false, i == found.lastIndex, null) { choose(x) } } }
+        }
+    }
+    // Android moves the focus with the arrow keys by itself; a window only does so with Tab.
+    val arrows = if (form != Form.Desk) Modifier else Modifier.onKeyEvent { e ->
+        val way = when (e.key) { Key.DirectionUp -> FocusDirection.Up; Key.DirectionDown -> FocusDirection.Down; Key.DirectionLeft -> FocusDirection.Left; Key.DirectionRight -> FocusDirection.Right; else -> null }
+        way != null && !e.isCtrlPressed && !e.isMetaPressed && !e.isAltPressed && e.type == KeyEventType.KeyDown && focus.moveFocus(way)
+    }
+    if (both) CompositionLocalProvider(LocalSeek provides seek) { var within by remember { mutableStateOf(false) }
+        if (form == Form.Desk) DisposableEffect(Unit) { val f = { !within && runCatching { chosenRow.value?.requestFocus() == true }.getOrDefault(false) }; app.nav.begin = f; onDispose { if (app.nav.begin === f) app.nav.begin = null } }
+        Row(Modifier.fillMaxSize().onFocusChanged { within = it.hasFocus }.then(arrows)) {
         val edge = side()
         Column(
-            Modifier.width(if (form == Form.Tv) 312.dp else 308.dp).fillMaxHeight()
-                .roll().padding(pads()).padding(start = edge).focusGroup()
+            Modifier.width(if (tv) 336.dp else 316.dp).fillMaxHeight()
+                // Right leads into the category, and Left out of it to where it stands in the list.
+                .focusProperties { onExit = { if (requestedFocusDirection == FocusDirection.Right) enter() } }
+                .focusGroup().roll().padding(pads()).padding(start = edge)
         ) {
             T("Settings", Type.title, Modifier.padding(vertical = 10.dp, horizontal = 4.dp).semantics { heading() })
-            SearchSettings(Modifier.padding(bottom = 12.dp))
-            if (terms.isEmpty()) {
-                if (app.updates.found != null) UpdateRow(Modifier.padding(bottom = 10.dp), slim = true)
-                Brand(Modifier.padding(bottom = 6.dp))
-            }
-            if (visible.isEmpty()) NoMatches()
-            visible.groupBy { it.group }.forEach { (name, entries) ->
-                key(name) { CategoryPanel(name, entries) }
+            SearchSettings(Modifier.padding(bottom = 8.dp))
+            if (asked) Results() else {
+                if (app.updates.found != null) UpdateRow(Modifier.padding(bottom = 8.dp), slim = true)
+                subjects.groupBy { it.shelf }.forEach { (name, entries) -> key(name) { Shelf(name, entries) } }
+                Brand(Modifier.padding(top = 10.dp))
             }
         }
+        var inDetails by remember { mutableStateOf(false) }
+        fun toList() = listOf(last.value, chosenRow.value).any { it != null && runCatching { it.requestFocus() }.getOrDefault(false) } || runCatching { searchFocus.requestFocus() }.getOrDefault(false)
+        val page = Modifier.weight(1f).fillMaxHeight().onFocusChanged { inDetails = it.hasFocus }.focusRequester(into)
+            .focusProperties { onExit = { if (requestedFocusDirection == FocusDirection.Left) (last.value ?: chosenRow.value)?.requestFocus() } }.focusGroup()
         // With a mouse or a finger all of it is one page: whoever goes on moving comes to the next section, and the list at the side keeps up. A remote has one section at a time.
-        if (form != Form.Tv) { val st = rememberLazyListState(subjects.indexOf(here).coerceAtLeast(0))
+        if (!tv) { val st = rememberLazyListState(subjects.indexOf(here).coerceAtLeast(0))
             // The section that has reached the upper third is the one that is read; at the very end it is the last.
-            LaunchedEffect(st) { snapshotFlow { if (!st.isScrollInProgress) null else if (!st.canScrollForward) subjects.lastIndex else { val i = st.layoutInfo; val line = i.viewportStartOffset + (i.viewportEndOffset - i.viewportStartOffset) / 3; i.visibleItemsInfo.lastOrNull { it.offset <= line }?.index ?: 0 } }.collect { i -> if (i != null && !going.value) subjects.getOrNull(i)?.let { open = it.id } } }
+            LaunchedEffect(st) { snapshotFlow { if (!st.isScrollInProgress) null else if (!st.canScrollForward) subjects.lastIndex else { val i = st.layoutInfo; val line = i.viewportStartOffset + (i.viewportEndOffset - i.viewportStartOffset) / 3; i.visibleItemsInfo.lastOrNull { it.offset <= line }?.index ?: 0 } }.collect { i -> if (i != null && !going.value && seek.wanted == null) subjects.getOrNull(i)?.let { open = it.id } } }
             LaunchedEffect(jump.value) { val i = jump.value?.first ?: return@LaunchedEffect; going.value = true; try { if (still || kotlin.math.abs(i - st.firstVisibleItemIndex) > 1) st.scrollToItem(i) else st.animateScrollToItem(i) } finally { going.value = false } }
-            Rows(Modifier.weight(1f).fillMaxHeight(), st, pads()) { items(subjects.size, key = { subjects[it].id }) { i -> Column(if (i == subjects.lastIndex) Modifier.fillParentMaxHeight(0.6f) else Modifier.padding(bottom = 18.dp)) { PageTop(subjects[i].name, false); Body(subjects[i].id) } } } }
+            Rows(page, st, pads()) { items(subjects.size, key = { subjects[it].id }) { i -> Column((if (i == subjects.lastIndex) Modifier.fillParentMaxHeight(0.6f) else Modifier.padding(bottom = 26.dp)).focusRequester(sections.getValue(subjects[i])).focusGroup()) { Head(subjects[i]); Body(subjects[i].id) } } } }
         else {
-            var inDetails by remember { mutableStateOf(false) }
-            OnBack(inDetails && lastCategory.value != null) {
-                val restored = runCatching { lastCategory.value?.requestFocus() == true }.getOrDefault(false)
-                if (!restored) runCatching { searchFocus.requestFocus() }
-            }
-            AnimatedContent(here!!.id, Modifier.weight(1f).fillMaxHeight().onFocusChanged { inDetails = it.hasFocus }.focusGroup(), transitionSpec = { if (still) EnterTransition.None togetherWith ExitTransition.None else (fadeIn(tween(160)) + slideInVertically(spring(1f, 600f)) { it / 40 }) togetherWith fadeOut(tween(60)) }, label = "subject") { id -> Detail(subjects.first { it.id == id }, Modifier.fillMaxSize()) }
+            OnBack(inDetails) { toList() }
+            AnimatedContent(here!!.id, page, transitionSpec = { if (still) EnterTransition.None togetherWith ExitTransition.None else (fadeIn(tween(160)) + slideInVertically(spring(1f, 600f)) { it / 40 }) togetherWith fadeOut(tween(60)) }, label = "subject") { id -> Detail(subjects.first { it.id == id }, Modifier.fillMaxSize()) }
         }
-    }
-    else {
+    } }
+    else CompositionLocalProvider(LocalSeek provides seek) {
         val list = rememberLazyListState()
         OnBack(here != null) { open = "" }
         // Keep the top level and search reachable even inside a long settings page.
-        Column(Modifier.fillMaxSize().padding(top = LocalHead.current)) {
+        Column(Modifier.fillMaxSize().then(arrows).padding(top = LocalHead.current)) {
             Row(
                 Modifier.fillMaxWidth().padding(horizontal = side(), vertical = 6.dp)
-                    .heightIn(min = 54.dp)
-                    .padding(horizontal = 4.dp),
+                    .heightIn(min = 54.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 RoundB(Icons.AutoMirrored.Rounded.ArrowBack,
@@ -405,10 +403,8 @@ private fun SettingsContent() { val app = LocalApp.current; val d by app.library
                         else -> app.nav.back()
                     }
                 }
-                Column(Modifier.weight(1f).padding(vertical = 4.dp), horizontalAlignment = Alignment.Start) {
-                    T(here?.name ?: "Settings", Type.head.copy(fontSize = 23.sp, lineHeight = 28.sp),
-                        Modifier.semantics { heading() }, lines = 2, align = TextAlign.Center)
-                }
+                Spacer(Modifier.width(14.dp))
+                T(here?.title ?: "Settings", Type.head.copy(fontSize = 23.sp, lineHeight = 28.sp), Modifier.weight(1f).padding(vertical = 4.dp).semantics { heading() }, lines = 2)
                 if (here != null) RoundB(Icons.Rounded.Search, "Find a setting", 48.dp, 23.dp, color = p.text) {
                     open = ""
                     find = true
@@ -420,13 +416,12 @@ private fun SettingsContent() { val app = LocalApp.current; val d by app.library
             AnimatedContent(here?.id.orEmpty(), Modifier.fillMaxWidth().weight(1f).sweep(steps = false) { w -> w < 0 && app.nav.back() }, transitionSpec = { if (still) EnterTransition.None togetherWith ExitTransition.None else { val w = if (targetState.isEmpty()) -1 else 1; (slideInHorizontally(spring(0.95f, 420f)) { (if (w > 0) it else it / 4) * w } + fadeIn(tween(160))) togetherWith (slideOutHorizontally(spring(1f, 420f)) { -(if (w > 0) it / 4 else it) * w } + fadeOut(tween(180))) } }, label = "subject") { id -> val x = subjects.firstOrNull { it.id == id }
                 if (x != null) Detail(x, Modifier.fillMaxSize()) else Rows(Modifier.fillMaxSize(), list, panelInsets()) {
                     item("search") { SearchSettings(Modifier.padding(horizontal = side(), vertical = 8.dp)) }
-                    if (terms.isEmpty()) {
+                    if (asked) item("results") { Results(Modifier.padding(horizontal = side())) } else {
                         if (app.updates.found != null) item("update") { UpdateRow(Modifier.padding(horizontal = side(), vertical = 6.dp)) }
-                        item("about") { Brand(Modifier.padding(horizontal = side(), vertical = 8.dp)) }
-                    }
-                    if (visible.isEmpty()) item("none") { NoMatches() }
-                    visible.groupBy { it.group }.forEach { (title, entries) ->
-                        item(title) { CategoryPanel(title, entries, Modifier.padding(horizontal = side())) }
+                        item("about") { Brand(Modifier.padding(horizontal = side(), vertical = 6.dp)) }
+                        subjects.groupBy { it.shelf }.forEach { (title, entries) ->
+                            item(title) { Shelf(title, entries, Modifier.padding(horizontal = side())) }
+                        }
                     }
                 }
             }

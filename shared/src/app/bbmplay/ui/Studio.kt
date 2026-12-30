@@ -156,7 +156,7 @@ private fun round2(v: Float) = (v * 20).roundToInt() / 20f
 @Composable
 fun Knob(name: String, about: String, value: Float, range: ClosedFloatingPointRange<Float> = 0f..1f, middle: Float? = null, step: Float = (range.endInclusive - range.start) / 20, change: (Float) -> Unit) {
     var hold by remember { mutableStateOf<Float?>(null) }; val v = hold ?: value
-    Column(Modifier.padding(vertical = 10.dp, horizontal = inset())) {
+    Column(Modifier.found(name).padding(vertical = 10.dp, horizontal = inset())) {
         Row(verticalAlignment = Alignment.CenterVertically) { T(name, Type.item, Modifier.weight(1f)); if (range.endInclusive == 1f) T("${(v * 100).roundToInt()} %", Type.small, color = if (v == (middle ?: range.start)) paint.faint else paint.accent) }
         T(about, Type.small, color = paint.soft, lines = 2)
         // Near its middle or start a slider snaps there, so that "off" is easy to find.
@@ -164,13 +164,13 @@ fun Knob(name: String, about: String, value: Float, range: ClosedFloatingPointRa
     }
 }
 @Composable
-fun Toggle(name: String, about: String, on: Boolean, change: () -> Unit) = Row(Modifier.fillMaxWidth().tap(RoundedCornerShape(16.dp), sink = 0.985f, role = Role.Switch, onClick = change).semantics { toggleableState = if (on) androidx.compose.ui.state.ToggleableState.On else androidx.compose.ui.state.ToggleableState.Off }.padding(vertical = 13.dp, horizontal = inset()), verticalAlignment = Alignment.CenterVertically) {
+fun Toggle(name: String, about: String, on: Boolean, change: () -> Unit) = Row(Modifier.fillMaxWidth().found(name).tap(RoundedCornerShape(16.dp), sink = 0.985f, role = Role.Switch, onClick = change).semantics { toggleableState = if (on) androidx.compose.ui.state.ToggleableState.On else androidx.compose.ui.state.ToggleableState.Off }.padding(vertical = 13.dp, horizontal = inset()), verticalAlignment = Alignment.CenterVertically) {
     Column(Modifier.weight(1f)) { T(name, Type.item, lines = 2); if (about.isNotEmpty()) T(about, Type.small, color = paint.soft, lines = 3) }; Spacer(Modifier.width(16.dp)); Switch(on)
 }
 @Composable
 fun Choice(name: String, options: List<String>, chosen: Int, about: String? = null, pick: (Int) -> Unit) {
     val menu = LocalMenu.current
-    Row(Modifier.fillMaxWidth().tap(RoundedCornerShape(16.dp), sink = 0.985f) { menu(Menu.Pick(name, options, chosen, pick)) }.padding(vertical = 14.dp, horizontal = inset()), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().found(name).tap(RoundedCornerShape(16.dp), sink = 0.985f) { menu(Menu.Pick(name, options, chosen, pick)) }.padding(vertical = 14.dp, horizontal = inset()), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) { T(name, Type.item, lines = 2); if (about != null) T(about, Type.small, color = paint.soft, lines = 3) }; Spacer(Modifier.width(12.dp)); T(options.getOrElse(chosen) { "" }, Type.item, color = paint.accent); Ic(Icons.Rounded.UnfoldMore, 20.dp, paint.faint)
     }
 }
