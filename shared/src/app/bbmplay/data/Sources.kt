@@ -161,8 +161,10 @@ object Import {
     internal fun spoken(line: String): Wanted { val parts = line.split(" - ", limit = 2); return if (parts.size == 2) Wanted(parts[1].trim(), parts[0].trim(), 0) else Wanted(line.trim(), "", 0) }
     private const val MAX = PlaylistFiles.LIMIT
     private const val PREVIEW = "Only publicly listed tracks can be read. For private or incomplete lists, import an exported file."
-    private val short = setOf("spotify.link", "link.deezer.com", "deezer.page.link", "dzr.page.link")
-    private val hosts = short + setOf("open.spotify.com", "spotify.com", "www.spotify.com", "deezer.com", "www.deezer.com", "api.deezer.com", "music.apple.com", "tidal.com", "www.tidal.com", "listen.tidal.com", "embed.tidal.com", "jiosaavn.com", "www.jiosaavn.com", "saavn.com", "www.saavn.com", "gaana.com", "www.gaana.com")
+    /** Known so that a shared link gets a helpful answer. Their terms forbid reading the pages, so they are never asked. */
+    private val closed = mapOf("spotify.link" to "Spotify", "open.spotify.com" to "Spotify", "spotify.com" to "Spotify", "www.spotify.com" to "Spotify", "music.apple.com" to "Apple Music")
+    private val short = setOf("link.deezer.com", "deezer.page.link", "dzr.page.link")
+    private val hosts = short + closed.keys + setOf("deezer.com", "www.deezer.com", "api.deezer.com", "tidal.com", "www.tidal.com", "listen.tidal.com", "embed.tidal.com", "jiosaavn.com", "www.jiosaavn.com", "saavn.com", "www.saavn.com", "gaana.com", "www.gaana.com")
     private val yt = setOf("youtube.com", "music.youtube.com", "www.youtube.com", "m.youtube.com", "youtu.be")
     private val url = Regex("""(?:^|[\s(<])https?://[^\s<>]+""", RegexOption.IGNORE_CASE)
     private fun allowed(u: okhttp3.HttpUrl, names: Set<String>) =
@@ -226,7 +228,7 @@ object Import {
     private suspend fun fetch(address: String, resolve: Boolean = false): String = kotlinx.coroutines.runInterruptible(kotlinx.coroutines.Dispatchers.IO) {
         var u = address.toHttpUrlOrNull() ?: throw gone
         repeat(6) {
-            if (!u.isHttps || !allowed(u, hosts)) throw gone
+            if (!u.isHttps || !allowed(u, hosts) || u.host in closed) throw gone
             if (resolve && u.host !in short) return@runInterruptible u.toString()
             val request = Net.request(u.toString(), mapOf("User-Agent" to Net.BROWSER))
             reader.newCall(request).execute().use { response ->
@@ -245,12 +247,11 @@ object Import {
     private suspend fun page(url: String) = fetch(url)
     private suspend fun from(first: String): Found {
         val u = first.toHttpUrlOrNull() ?: throw gone
+        closed[u.host]?.let { throw java.io.IOException("$it doesn't allow other apps to read its links. Bring your playlists with the file that $it gives you.") }
         val target = if (u.host in short) fetch(first, resolve = true).toHttpUrlOrNull() ?: throw gone else u
         val link = target.newBuilder().fragment(null).query(null).build().toString()
         val found = when (target.host) {
-            "open.spotify.com", "spotify.com", "www.spotify.com" -> spotify(link)
             "deezer.com", "www.deezer.com", "api.deezer.com" -> deezer(link)
-            "music.apple.com" -> apple(link + (target.queryParameter("i")?.takeIf { it.all(Char::isDigit) }?.let { "?i=$it" } ?: ""))
             "tidal.com", "www.tidal.com", "listen.tidal.com", "embed.tidal.com" -> tidal(link)
             "jiosaavn.com", "www.jiosaavn.com", "saavn.com", "www.saavn.com" -> try { saavn(link).also { if (it.wanted.isEmpty()) throw gone } }
             catch (e: kotlinx.coroutines.CancellationException) { throw e }
@@ -261,29 +262,6 @@ object Import {
         val tracks = found.wanted.filter { it.title.isNotBlank() }.take(MAX)
         if (tracks.isEmpty()) throw gone
         return found.copy(wanted = tracks, notice = if (tracks.size == MAX) "Reached the 10,000 song limit." else found.notice)
-    }
-    internal fun script(html: String, id: String): kotlinx.serialization.json.JsonElement {
-        val open = Regex("""<script\b[^>]*\bid\s*=\s*["']${Regex.escape(id)}["'][^>]*>""", RegexOption.IGNORE_CASE).find(html) ?: throw gone
-        val start = open.range.last + 1
-        val end = html.indexOf("</script>", start, ignoreCase = true)
-        if (end <= start) throw gone
-        return json.parseToJsonElement(html.substring(start, end))
-    }
-    private suspend fun spotify(link: String): Found {
-        val m = Regex("""spotify\.com/(?:intl-[\w-]+/)?(?:embed/)?(?:user/[^/]+/)?(playlist|album|track)/([\w-]+)""").find(link) ?: throw gone
-        val (type, id) = m.destructured
-        val entity = script(page("https://open.spotify.com/embed/$type/$id"), "__NEXT_DATA__").first("entity") ?: throw gone
-        return spotifyEntries(entity, type == "track")
-    }
-    internal fun spotifyEntries(e: kotlinx.serialization.json.JsonElement, single: Boolean): Found {
-        val name = e["name"].str ?: e["title"].str ?: "Spotify"
-        val rows = if (single) listOf(e) else e["trackList"].list.ifEmpty { e.at("tracks", "items").list }
-        return Found(clean(name), rows.mapNotNull { item ->
-            val track = item["track"] ?: item
-            val title = track["title"].str ?: track["name"].str ?: return@mapNotNull null
-            val artist = track["subtitle"].str ?: track["artists"].list.mapNotNull { it["name"].str }.joinToString(", ")
-            Wanted(clean(title), clean(artist), ((track["duration"].long ?: track["duration_ms"].long ?: 0L) / 1000L).toInt())
-        }, notice = if (single) null else PREVIEW)
     }
     private suspend fun deezer(link: String): Found {
         val (kind, id) = Regex("""deezer\.com/(?:\w\w(?:-\w\w)?/)?(playlist|album|track)/(\d+)""").find(link)?.destructured ?: throw gone
@@ -316,11 +294,6 @@ object Import {
         return out
     }
 
-    private suspend fun apple(link: String): Found { val m = Regex("music\\.apple\\.com/(\\w\\w)/(playlist|album|song)/(?:[^/?#]+/)?([\\w.-]+)").find(link) ?: throw gone; val (land, kind, id) = m.destructured; val one = Regex("[?&]i=(\\d+)").find(link)?.groupValues?.get(1) ?: id.takeIf { kind == "song" }
-        val d = script(page("https://music.apple.com/$land/$kind/x/$id" + if (one != null && kind != "song") "?i=$one" else ""), "serialized-server-data").let { if (it is kotlinx.serialization.json.JsonArray) it else it["data"] }; val sec = d.at(0).at("data", "sections").list
-        val l = sec.flatMap { it["items"].list }.filter { it["artistName"].str != null && it["duration"].long != null }; val name = d.first("pageTitle").str.orEmpty().substringBefore(" - ").replace('\u200e', ' ').trim().ifEmpty { "Apple Music" }
-        fun w(x: kotlinx.serialization.json.JsonElement) = Wanted(x["title"].str.orEmpty(), x["artistName"].str.orEmpty(), ((x["duration"].long ?: 0) / 1000).toInt())
-        return Found(name, if (one != null) l.filter { it.at("contentDescriptor", "identifiers", "storeAdamID").str == one }.ifEmpty { l.filter { it["isProminent"].str == "true" } }.take(1).map(::w) else l.map(::w), notice = if (one == null) PREVIEW else null) }
     private suspend fun tidal(link: String): Found { val m = Regex("tidal\\.com/(?:browse/)?(?:album/\\d+/)?(playlist|album|track)s?/([\\w-]+)").find(link) ?: throw gone; val (kind, id) = m.destructured; val title = Regex("og:title\" content=\"([^\"]*)").find(page("https://tidal.com/browse/$kind/$id"))?.groupValues?.get(1)?.let(::clean).orEmpty(); val who = if (kind == "playlist") "" else title.substringBefore(" - ", "")
         if (kind == "track") return Found(title, listOf(Wanted(title.substringAfter(" - "), who, 0)))
         val l = page("https://embed.tidal.com/${kind}s/$id").split("<list-item").drop(1).map { x -> fun slot(n: String): String { return clean(Regex("slot=\"$n\"[^>]*>(.*?)</(?:span|time)>", RegexOption.DOT_MATCHES_ALL).find(x)?.groupValues?.get(1).orEmpty().replace(Regex("<[^>]*>"), "")) }

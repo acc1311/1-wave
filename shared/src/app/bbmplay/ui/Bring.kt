@@ -23,10 +23,10 @@ private class Gate(val name: String, val icon: ImageVector, val about: String, v
 private val Gates = listOf(
     Gate("Spotify", Icons.Rounded.GraphicEq, "Playlists and liked songs, from your data file",
         listOf("On Spotify's privacy page, ask for your Account data.", "Spotify sends an email with a ZIP file, usually within a few days.", "Choose that ZIP here. It does not have to be unpacked."),
-        "Spotify's privacy page" to "https://www.spotify.com/account/privacy/", "A link to a public playlist works too, but Spotify may show only the first songs of a long one."),
+        "Spotify's privacy page" to "https://www.spotify.com/account/privacy/", "Spotify doesn't allow other apps to read its links."),
     Gate("Apple Music", Icons.Rounded.MusicNote, "Playlists and favourites, from the Music app or Apple",
         listOf("On a Mac: in Music, choose File, Library, Export Library or Export Playlist, and XML.", "Without a Mac: ask Apple for a copy of your data and tick Apple Media Services.", "Choose the XML file or the ZIP here."),
-        "Apple's data page" to "https://privacy.apple.com/", "A link to a shared playlist works too, but long ones may come incomplete."),
+        "Apple's data page" to "https://privacy.apple.com/", "Apple doesn't allow other apps to read its links."),
     Gate("YouTube Music", Icons.Rounded.PlayArrow, "Any public playlist by link, the rest from Google Takeout",
         listOf("For a public or unlisted playlist, paste its link above. Every song keeps its exact version.", "For private playlists and your library, open Google Takeout and select only YouTube and YouTube Music.", "Choose the ZIP that Google sends you."),
         "Google Takeout" to "https://takeout.google.com/"),
@@ -64,7 +64,7 @@ fun ImportView(link: String) {
             if (s.at == Bringing.Reading) { Busy(); T(s.note.ifEmpty { "Reading the list" }, Type.item, color = p.soft); Pill("Stop", Icons.Rounded.Close) { app.importer.reset() } }
             else {
                 if (tv) FromPhone()
-                Field(text, "Paste a playlist link or a list of songs", Modifier.fillMaxWidth(), Icons.Rounded.Link, lines = if (tv) 1 else 4, onDone = { if (text.isNotBlank()) app.importer.link(text, flac) }) { type(it) }
+                Field(text, "Paste a link or a list of songs", Modifier.fillMaxWidth(), Icons.Rounded.Link, lines = if (tv) 1 else 4, onDone = { if (text.isNotBlank()) app.importer.link(text, flac) }) { type(it) }
                 Buttons { Pill("Read the list", Icons.Rounded.Link, true) { if (text.isBlank()) app.say("Paste a link or a list first") else app.importer.link(text, flac) }; Pill("Choose a file", Icons.Rounded.FileOpen) { file() } }
                 if (s.note.isNotBlank()) T(s.note, Type.item, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, p.accent, 5)
             }
