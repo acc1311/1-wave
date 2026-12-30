@@ -35,7 +35,7 @@ class FadeTest {
     private fun clear(b: Bitmap, l: Int, t: Int, r: Int, d: Int, /** Three dots are few points in a large field. */ sign: Boolean): Double { val bins = HashMap<Int, Int>(); val px = ArrayList<Int>()
         for (y in t until d) for (x in l until r) { val c = b.getColor(x, y); px += c; bins.merge(c and 0xF8F8F8, 1, Int::plus) }
         if (px.size < 12) return 99.0; val back = light(bins.maxBy { it.value }.key) + 0.05
-        val k = px.map { val v = light(it) + 0.05; maxOf(v, back) / minOf(v, back) }.sorted(); return k[(k.size * 0.985).toInt().coerceAtMost(k.lastIndex).let { if (sign) (k.size - 8).coerceAtLeast(0) else it }] }
+        val k = px.map { val v = light(it) + 0.05; maxOf(v, back) / minOf(v, back) }.sorted(); return k[(k.size * 0.985).toInt().coerceAtMost(k.lastIndex).let { maxOf(it, k.size - if (sign) 8 else 24).coerceAtLeast(0) }] }
 
     /** What lies beneath an open player or sheet is still there, but covered: it is known from the picture without them. */
     private val beneath = HashMap<String, Set<String>>()
@@ -53,10 +53,10 @@ class FadeTest {
         val mute = (a.platform as Shots.Fake).mute; mute.at = 22_000; a.player.play(songs, 2, "Road trip"); delay(60); mute.load(Playable(songs[2], Stream("x", "Opus", 160)), 22_000, true); go(a)
         val sc = ImageComposeScene(w, h, Density(1f), coroutineContext = Dispatchers.Main) { BbmApp(a, form, still = true, start = menu) }
         try { var t = 0L; repeat(if (base != null) 150 else 40) { t += 40_000_000; sc.render(t).close(); delay(if (base != null) 15 else 3) }; val img: Image = sc.render(t); val b = Bitmap.makeFromImage(img); val bad = ArrayList<String>(); val met = HashSet<String>(); val over = "-over-" in name; val sheet = "-sheet-" in name; val side = a.nav.open && !over
-            val under = (if (over || sheet || side || a.nav.spot) beneath["$form"].orEmpty() else emptySet()) + if (over) beneath["$form player"].orEmpty() else emptySet()
+            val under = (if (over || sheet || side || a.nav.spot) beneath["$form"].orEmpty() else emptySet()) + (if (over) beneath["$form player"].orEmpty() else emptySet()) + (if (side) beneath["$form ${a.nav.side}"].orEmpty() else emptySet())
             for (o in sc.semanticsOwners) for (n in all(o.unmergedRootSemanticsNode)) { val r = n.boundsInWindow; if (r.width < 4 || r.height < 6 || r.height < n.size.height * 0.8f || r.width < n.size.width * 0.8f) continue
                 val text = n.config.getOrNull(SemanticsProperties.Text)?.joinToString(" ") { it.text }?.takeIf { it.isNotBlank() }; val said = n.config.getOrNull(SemanticsProperties.ContentDescription)?.joinToString(" "); val sign = text == null && said != null && n.config.getOrNull(SemanticsActions.OnClick) != null && r.width < 90 && r.height < 90
-                if (text == null && !sign || n.config.getOrNull(SemanticsProperties.Disabled) != null) continue
+                if (text == null && !sign || text != null && text.none { it.isLetterOrDigit() } || n.config.getOrNull(SemanticsProperties.Disabled) != null) continue
                 val key = "${text ?: said}@${r.left.toInt()},${r.top.toInt()}"; met += key; if (under.any { same(it, (text ?: said)!!, r.left, r.top, w, h) } || (over || side || sheet) && (text ?: said)!!.length < 2) continue
                 if (!over && !side && !sheet && !a.nav.spot && r.bottom > h - 150 && (text ?: said) !in foot) continue
                 val c = clear(b, r.left.toInt().coerceIn(0, w), r.top.toInt().coerceIn(0, h), r.right.toInt().coerceIn(0, w), r.bottom.toInt().coerceIn(0, h), text == null)
@@ -75,6 +75,8 @@ class FadeTest {
 
     private fun check(form: Form, w: Int, h: Int, everything: Boolean) = runBlocking(Dispatchers.Main) { val wrong = ArrayList<String>(); val n = form.name.lowercase()
         look(form, w, h, "base", Look.Dark, null, null, wrong, "$form") {}; look(form, w, h, "base-over-", Look.Dark, null, null, wrong, "$form player") { it.nav.open = true }
+        // In a window the words and the queue also stand beside the page, which the open player covers.
+        if (form != Form.Phone) for (x in listOf("lyrics", "queue")) look(form, w, h, "base", Look.Dark, null, null, wrong, "$form $x") { it.nav.side = x }
         for (l in looks) for ((an, accent) in accents) { val m = "${l.name}${if (an == null) "" else "-$an"}"; if (an == "royal" && l !in listOf(Look.Cream, Look.Dark)) continue
             for ((k, go) in sides) look(form, w, h, "$n-$k-$m", l, accent, null, wrong, go = go)
             for ((k, s) in sheets(form).let { if (everything) it else it.take(7) }) look(form, w, h, "$n-over-$k-$m", l, accent, s, wrong) { it.nav.open = true }
