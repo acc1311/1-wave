@@ -17,27 +17,31 @@ import kotlin.math.pow
 
 /**
  * Nothing in the app may fade into what lies behind it. Every page, sheet and side of the player is drawn in every theme, and each word and sign is measured on the picture itself.
- * Always: the player and its sheets on a phone. FADE=phone, tv or desk: everything there. SHOT=start,start picks some; SHOTS=folder keeps what is faded.
+ * Always: the player and its sheets on a phone. FADE=phone, tv or desk: everything there. SHOT=start,start picks some, LOOK=Cream a theme; SHOTS=folder keeps what is faded.
  */
 @OptIn(ExperimentalComposeUiApi::class, InternalComposeUiApi::class)
 class FadeTest {
     private val stars = listOf("Asha Rao", "The Lanterns", "Kabir Sen", "Mira & June")
-    private val covers = System.getenv("COVERS")?.let { File(it).listFiles()?.sorted()?.map { f -> f.toURI().toString() } }.orEmpty()
-    private fun song(i: Int) = Track("https://example.org/$i.opus", "Song number $i", listOf(Ref(stars[i % 4], "UC$i")), Ref("First Light"), covers.getOrNull(i % maxOf(1, covers.size)), 190 + i * 3, source = Source.Archive)
-    private fun card(i: Int, k: Kind) = Card(k, "$k-$i", if (k == Kind.Artist) stars[i % 4] else "Album number $i", if (k == Kind.Artist) "" else "Album • ${stars[i % 3]}", covers.getOrNull(i % maxOf(1, covers.size)))
+    /** White, black and coloured covers; COVER=0, 1, 2 says which one plays. */
+    private val covers = kotlin.io.path.createTempDirectory().toFile().let { d -> listOf(0xFFFFFF to 0xF4F4F0, 0x000000 to 0x050507, 0xD81B60 to 0x1E88E5, 0xFFD54F to 0xFFF3C4, 0x2E7D32 to 0x81C784).mapIndexed { i, (a, b) -> val p = java.awt.image.BufferedImage(300, 300, 1); val g = p.createGraphics(); g.paint = java.awt.GradientPaint(0f, 0f, java.awt.Color(a), 300f, 300f, java.awt.Color(b)); g.fillRect(0, 0, 300, 300); g.dispose(); File(d, "$i.png").also { javax.imageio.ImageIO.write(p, "png", it) }.toURI().toString() } }
+    private val first = System.getenv("COVER")?.toInt() ?: 2
+    private fun song(i: Int) = Track("https://example.org/$i.opus", "Song number $i", listOf(Ref(stars[i % 4], "UC$i")), Ref("First Light"), covers[(i + first + 3) % covers.size], 190 + i * 3, source = Source.Archive)
+    private fun card(i: Int, k: Kind) = Card(k, "$k-$i", if (k == Kind.Artist) stars[i % 4] else "Album number $i", if (k == Kind.Artist) "" else "Album • ${stars[i % 3]}", covers[(i + first + 3) % covers.size])
     private val words = Lyrics((0..30).map { app.bbmplay.data.Line(it * 4000L, it * 4000L + 3900, "A line of words, the ${it}th") }, true, false, "test")
     private fun light(c: Int): Double { fun f(v: Int): Double { val x = v / 255.0; return if (x <= 0.03928) x / 12.92 else ((x + 0.055) / 1.055).pow(2.4) }; return 0.2126 * f(c shr 16 and 255) + 0.7152 * f(c shr 8 and 255) + 0.0722 * f(c and 255) }
     private fun all(n: SemanticsNode): List<SemanticsNode> = listOf(n) + n.children.flatMap { all(it) }
 
     /** How clearly what is written in this place stands out from the most common colour there. */
-    private fun clear(b: Bitmap, l: Int, t: Int, r: Int, d: Int): Double { val bins = HashMap<Int, Int>(); val px = ArrayList<Int>()
+    private fun clear(b: Bitmap, l: Int, t: Int, r: Int, d: Int, /** Three dots are few points in a large field. */ sign: Boolean): Double { val bins = HashMap<Int, Int>(); val px = ArrayList<Int>()
         for (y in t until d) for (x in l until r) { val c = b.getColor(x, y); px += c; bins.merge(c and 0xF8F8F8, 1, Int::plus) }
         if (px.size < 12) return 99.0; val back = light(bins.maxBy { it.value }.key) + 0.05
-        val k = px.map { val v = light(it) + 0.05; maxOf(v, back) / minOf(v, back) }.sorted(); return k[(k.size * 0.985).toInt().coerceAtMost(k.lastIndex)] }
+        val k = px.map { val v = light(it) + 0.05; maxOf(v, back) / minOf(v, back) }.sorted(); return k[(k.size * 0.985).toInt().coerceAtMost(k.lastIndex).let { if (sign) (k.size - 8).coerceAtLeast(0) else it }] }
 
     /** What lies beneath an open player or sheet is still there, but covered: it is known from the picture without them. */
     private val beneath = HashMap<String, Set<String>>()
     private val foot = listOf("Home", "Explore", "Library", "Search", "Player", "Lyrics", "Up next", "Next", "Previous", "Play", "Pause", "Song number 2", "Kabir Sen")
+    /** The page steps back a little behind the player: its words stand at 95 % of their distance from the middle. */
+    private fun same(key: String, word: String, x: Float, y: Float, w: Int, h: Int): Boolean { if (!key.startsWith("$word@")) return false; val (a, b) = key.substringAfterLast('@').split(',').map { it.toFloat() }; return listOf(1f, 0.95f).any { k -> kotlin.math.abs(w / 2f + (a - w / 2f) * k - x) < 7 && kotlin.math.abs(h / 2f + (b - h / 2f) * k - y) < 7 } }
     private suspend fun look(form: Form, w: Int, h: Int, name: String, look: Look, accent: Long?, menu: Menu?, wrong: MutableList<String>, base: String? = null, go: (Bbm) -> Unit) {
         if (base == null && System.getenv("SHOT")?.split(',')?.none { name.startsWith(it) } == true) return
         YtMusic.region = "IN"; YtMusic.language = "en"; val songs = (0..19).map(::song); val dir = kotlin.io.path.createTempDirectory().toFile(); val a = Bbm(Shots.Fake(form, dir)); val loved = (0..5).map { card(it, Kind.Artist) }
@@ -53,23 +57,25 @@ class FadeTest {
             for (o in sc.semanticsOwners) for (n in all(o.unmergedRootSemanticsNode)) { val r = n.boundsInWindow; if (r.width < 4 || r.height < 6 || r.height < n.size.height * 0.8f || r.width < n.size.width * 0.8f) continue
                 val text = n.config.getOrNull(SemanticsProperties.Text)?.joinToString(" ") { it.text }?.takeIf { it.isNotBlank() }; val said = n.config.getOrNull(SemanticsProperties.ContentDescription)?.joinToString(" "); val sign = text == null && said != null && n.config.getOrNull(SemanticsActions.OnClick) != null && r.width < 90 && r.height < 90
                 if (text == null && !sign || n.config.getOrNull(SemanticsProperties.Disabled) != null) continue
-                val key = "${text ?: said}@${r.left.toInt()},${r.top.toInt()}"; met += key; if (key in under || (over || side || sheet) && (text ?: said)!!.length < 2) continue
+                val key = "${text ?: said}@${r.left.toInt()},${r.top.toInt()}"; met += key; if (under.any { same(it, (text ?: said)!!, r.left, r.top, w, h) } || (over || side || sheet) && (text ?: said)!!.length < 2) continue
                 if (!over && !side && !sheet && !a.nav.spot && r.bottom > h - 150 && (text ?: said) !in foot) continue
-                val c = clear(b, r.left.toInt().coerceIn(0, w), r.top.toInt().coerceIn(0, h), r.right.toInt().coerceIn(0, w), r.bottom.toInt().coerceIn(0, h))
+                val c = clear(b, r.left.toInt().coerceIn(0, w), r.top.toInt().coerceIn(0, h), r.right.toInt().coerceIn(0, w), r.bottom.toInt().coerceIn(0, h), text == null)
                 if (c < 2.8) bad += "$name: '${(text ?: said)!!.take(40)}' ${"%.2f".format(c)} at ${r.left.toInt()},${r.top.toInt()} ${r.width.toInt()}x${r.height.toInt()}" }
             if (base != null) { beneath[base] = met; return }
-            seen++; if (bad.isNotEmpty() || System.getenv("KEEP") != null) System.getenv("SHOTS")?.let { File(it).mkdirs(); File(it, "$name.png").writeBytes(img.encodeToData()!!.bytes) }; wrong += bad; img.close(); b.close()
+            seen++; if (bad.isNotEmpty() || System.getenv("KEEP") != null) System.getenv("SHOTS")?.let { File(it).mkdirs(); File(it, "$name.png").writeBytes(img.encodeToData()!!.bytes) }; wrong += bad; bad.forEach { println("BAD $it") }; img.close(); b.close()
         } finally { sc.close(); a.player.pause(); a.scope.cancel(); dir.deleteRecursively() } }
     private var seen = 0
 
     private fun sheets(form: Form): List<Pair<String, Menu>> { val s = song(2); val some = listOf("One", "Two", "Three"); return listOf("controls" to Menu.Controls, "song" to Menu.ForSong(s, playing = true), "card" to Menu.ForCard(card(1, Kind.Album)), "add" to Menu.Add(listOf(s)), "sleep" to Menu.Sleep, "studio" to Menu.StudioMenu, "loads" to Menu.Loads, "where" to Menu.Where, "name" to Menu.Name(null),
         "ask" to Menu.Ask("Delete this?", "It is gone for good.", "Delete") {}, "phones" to Menu.Headphones, "server" to Menu.ServerMenu, "pick" to Menu.Pick("Choose", some, 1) {}, "loop" to LoopSheet(s), "diary" to DiarySheet, "proxy" to ProxySheet) + if (form == Form.Tv) emptyList() else listOf("lyriccard" to CardSheet(s, words, 3)) }
     private val sides: List<Pair<String, (Bbm) -> Unit>> = listOf("player" to { it.nav.open = true }, "lyrics" to { it.nav.open = true; it.nav.side = "lyrics" }, "queue" to { it.nav.open = true; it.nav.side = "queue" })
-    private val looks = Look.entries.filter { it != Look.System }
+    private val looks = Look.entries.filter { it != Look.System && System.getenv("LOOK")?.split(',')?.contains(it.name) != false }
+    /** ACCENT=all asks for every accent instead of none and one. */
+    private val accents = if (System.getenv("ACCENT") == "all") Accents.map { it.name to it.key } else listOf(null to null, "royal" to Accents.first { it.name == "Royal" }.key)
 
     private fun check(form: Form, w: Int, h: Int, everything: Boolean) = runBlocking(Dispatchers.Main) { val wrong = ArrayList<String>(); val n = form.name.lowercase()
         look(form, w, h, "base", Look.Dark, null, null, wrong, "$form") {}; look(form, w, h, "base-over-", Look.Dark, null, null, wrong, "$form player") { it.nav.open = true }
-        for (l in looks) for (accent in listOf(null, Accents.first { it.name == "Royal" }.key)) { val m = "${l.name}${if (accent == null) "" else "-royal"}"; if (accent != null && l !in listOf(Look.Cream, Look.Dark)) continue
+        for (l in looks) for ((an, accent) in accents) { val m = "${l.name}${if (an == null) "" else "-$an"}"; if (an == "royal" && l !in listOf(Look.Cream, Look.Dark)) continue
             for ((k, go) in sides) look(form, w, h, "$n-$k-$m", l, accent, null, wrong, go = go)
             for ((k, s) in sheets(form).let { if (everything) it else it.take(7) }) look(form, w, h, "$n-over-$k-$m", l, accent, s, wrong) { it.nav.open = true }
             // Studio has four parts; the menus above show the first.
