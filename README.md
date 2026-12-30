@@ -4,16 +4,16 @@
 Android phones and tablets · Android TV · Windows 10 and 11 · Linux<br>
 Version 2.0.20 · Developed by Aakash Sharma</p>
 
-## Download 1-wave 2.0.20
+## Download 1-wave 2.0.17
 
 | Device | File |
 | --- | --- |
-| Android phone or tablet (Android 8 or newer) | [1-wave-2.0.20-Android.apk](https://github.com/xskysharma/1-wave/releases/download/v2.0.20/1-wave-2.0.20-Android.apk) |
-| Android TV, Google TV, Fire TV | [1-wave-2.0.20-Android-TV.apk](https://github.com/xskysharma/1-wave/releases/download/v2.0.20/1-wave-2.0.20-Android-TV.apk) |
-| Windows 10 and 11 (Intel, AMD) | [1-wave-2.0.20-Windows-x64-Setup.exe](https://github.com/xskysharma/1-wave/releases/download/v2.0.20/1-wave-2.0.20-Windows-x64-Setup.exe) |
-| Windows 11 on Snapdragon | [1-wave-2.0.20-Windows-ARM64-Setup.exe](https://github.com/xskysharma/1-wave/releases/download/v2.0.20/1-wave-2.0.20-Windows-ARM64-Setup.exe) |
-| Ubuntu, Debian, Mint, Zorin | [1-wave-2.0.20-Linux-x86_64.deb](https://github.com/xskysharma/1-wave/releases/download/v2.0.20/1-wave-2.0.20-Linux-x86_64.deb) |
-| Any other Linux | [1-wave-2.0.20-Linux-x86_64.AppImage](https://github.com/xskysharma/1-wave/releases/download/v2.0.20/1-wave-2.0.20-Linux-x86_64.AppImage) |
+| Android phone or tablet (Android 8 or newer) | [1-wave-2.0.17-Android.apk](https://github.com/xskysharma/1-wave/releases/download/v2.0.17/1-wave-2.0.17-Android.apk) |
+| Android TV, Google TV, Fire TV | [1-wave-2.0.17-Android-TV.apk](https://github.com/xskysharma/1-wave/releases/download/v2.0.17/1-wave-2.0.17-Android-TV.apk) |
+| Windows 10 and 11 (Intel, AMD) | [1-wave-2.0.17-Windows-x64-Setup.exe](https://github.com/xskysharma/1-wave/releases/download/v2.0.17/1-wave-2.0.17-Windows-x64-Setup.exe) |
+| Windows 11 on Snapdragon | [1-wave-2.0.17-Windows-ARM64-Setup.exe](https://github.com/xskysharma/1-wave/releases/download/v2.0.17/1-wave-2.0.17-Windows-ARM64-Setup.exe) |
+| Ubuntu, Debian, Mint, Zorin | [1-wave-2.0.17-Linux-x86_64.deb](https://github.com/xskysharma/1-wave/releases/download/v2.0.17/1-wave-2.0.17-Linux-x86_64.deb) |
+| Any other Linux | [1-wave-2.0.17-Linux-x86_64.AppImage](https://github.com/xskysharma/1-wave/releases/download/v2.0.17/1-wave-2.0.17-Linux-x86_64.AppImage) |
 
 All releases: https://github.com/xskysharma/1-wave/releases
 
