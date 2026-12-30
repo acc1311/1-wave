@@ -52,22 +52,24 @@ private class AnySource(private val file: (String) -> Decoded) : BaseDataSource(
     companion object { fun of(u: String): Uri = Uri.parse("any://x/" + Uri.encode(u)) }
 }
 
-/** The studio inside Media3's chain. Everything leaves in stereo. */
+/** The studio inside Media3's chain. Everything leaves in stereo; on a television surround sound goes on to its speakers as it is. */
 @OptIn(UnstableApi::class)
 private class StudioProcessor(private val float: Boolean) : BaseAudioProcessor() {
     var dsp: Dsp? = null; private set
     @Volatile var sound = SoundSettings(); @Volatile var level = 1.0
-    private var buf = FloatArray(0); private val rnd = java.util.Random()
+    private var buf = FloatArray(0); private var mix: Pair<FloatArray, FloatArray>? = null; private val rnd = java.util.Random()
     override fun onConfigure(f: AudioProcessor.AudioFormat): AudioProcessor.AudioFormat {
         if (f.encoding != C.ENCODING_PCM_16BIT && f.encoding != C.ENCODING_PCM_FLOAT) throw AudioProcessor.UnhandledAudioFormatException(f)
-        if (f.channelCount > 2) return AudioProcessor.AudioFormat.NOT_SET
+        if (f.channelCount > 2 && (!float || f.channelCount > 8)) return AudioProcessor.AudioFormat.NOT_SET
         return AudioProcessor.AudioFormat(f.sampleRate, 2, if (float) C.ENCODING_PCM_FLOAT else C.ENCODING_PCM_16BIT)
     }
-    override fun onFlush() { if (inputAudioFormat.sampleRate > 0 && dsp?.rate != inputAudioFormat.sampleRate) dsp = Dsp(inputAudioFormat.sampleRate) else dsp?.clear(); set() }
+    override fun onFlush() { mix = inputAudioFormat.channelCount.takeIf { it in 3..8 }?.let(Downmix::of); if (inputAudioFormat.sampleRate > 0 && dsp?.rate != inputAudioFormat.sampleRate) dsp = Dsp(inputAudioFormat.sampleRate) else dsp?.clear(); set() }
     fun set() { dsp?.let { it.set(sound); it.level = level } }
     override fun queueInput(i: ByteBuffer) {
         val f = inputAudioFormat; val n = i.remaining() / f.bytesPerFrame; if (n == 0) return; if (buf.size != n * 2) buf = FloatArray(n * 2)
-        for (k in 0 until n) { val l = if (f.encoding == C.ENCODING_PCM_FLOAT) i.float else i.short / 32768f; val r = if (f.channelCount == 1) l else if (f.encoding == C.ENCODING_PCM_FLOAT) i.float else i.short / 32768f; buf[2 * k] = l; buf[2 * k + 1] = r }
+        val m = mix
+        if (m != null) for (k in 0 until n) { var l = 0f; var r = 0f; for (c in 0 until f.channelCount) { val v = if (f.encoding == C.ENCODING_PCM_FLOAT) i.float else i.short / 32768f; l += v * m.first[c]; r += v * m.second[c] }; buf[2 * k] = l; buf[2 * k + 1] = r }
+        else for (k in 0 until n) { val l = if (f.encoding == C.ENCODING_PCM_FLOAT) i.float else i.short / 32768f; val r = if (f.channelCount == 1) l else if (f.encoding == C.ENCODING_PCM_FLOAT) i.float else i.short / 32768f; buf[2 * k] = l; buf[2 * k + 1] = r }
         dsp?.run(buf, n); app.bbmplay.audio.Meter.feed(buf, n, f.sampleRate); val o = replaceOutputBuffer(n * if (float) 8 else 4)
         if (float) for (x in buf) o.putFloat(x) else for (x in buf) { val v = x * 32768f; val r = Math.rint(v.toDouble()); o.putShort((if (abs(v - r) < 1e-4) r else Math.rint(v + rnd.nextDouble() - rnd.nextDouble())).toInt().coerceIn(-32768, 32767).toShort()) }
         o.flip()
@@ -183,7 +185,7 @@ class ExoEngine(private val c: Context, private val cache: SongCache, private va
         val pure = p != null && sound.pure && p.track.lossless
         // Songs that fade into each other need the second player, all others follow without a gap in the first.
         if (p != null && pure != deck.pure && exact.to != null) { deck.follow(null); after = null; return } // it opens when this one has ended: the DAC takes one sound at a time
-        if (p != null && (fade > 0 && now?.track?.live != true || pure != deck.pure)) { deck.follow(null); val o = other?.takeIf { it.pure == pure } ?: run { other?.close(); Deck(pure).also { other = it } }; o.exo.volume = 0f; o.load(p, 0, false) } else deck.follow(if (now?.stream?.local == true && now?.track?.source == Source.File) p else null)
+        if (p != null && (fade > 0 && now?.track?.live != true || pure != deck.pure)) { deck.follow(null); val o = other?.takeIf { it.pure == pure } ?: run { other?.close(); Deck(pure).also { other = it } }; o.exo.volume = 0f; o.load(p, 0, false) } else deck.follow(p.takeIf { now?.stream?.local == true || now?.track?.source == Source.Archive }) // whole files, and concerts whose songs run into each other
     }
     private fun finishFade() {
         if (fadeMs == 0L) return

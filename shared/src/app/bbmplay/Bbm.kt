@@ -25,6 +25,8 @@ enum class Form { Phone, Desk, Tv }
 interface Platform {
     fun orderKeys(keys: List<String>): IntArray? = null
     fun localFlac(path: String): String? = File(path).takeIf { it.isAbsolute && it.isFile }?.inputStream()?.use { flacDetails(it) }
+    /** One of the user's own files, for reading. */
+    fun openOwn(id: String): java.io.InputStream? = File(id).takeIf { it.isAbsolute && it.isFile }?.inputStream()
     val form: Form
     val version: String
     val dir: File
@@ -295,6 +297,7 @@ suspend fun Bbm.words(t: Track): Lyrics? {
             catch (e: CancellationException) { throw e } catch (_: Exception) { null }
         if (local != null) return local
     }
+    if (t.source == Source.File && t.flac) withContext(Dispatchers.IO) { LyricsFinder.beside(t) ?: runCatching { platform.openOwn(t.id)?.use { FlacFile.read(it) }?.lyrics?.let(LyricsFinder::inside) }.getOrNull() }?.let { return it }
     if (t.seconds in 1..3600 || t.live) return LyricsFinder.find(t)
     // Media3 getters are confined to the application looper, even on a cache miss.
     repeat(6) {
@@ -439,7 +442,9 @@ class Downloads(private val app: Bbm) {
     /** All of it together, the finished ones of this round included. */
     private var round = 0; val share: Float get() { val n = round + jobs.size; return if (n == 0) 1f else (round + jobs.sumOf { it.progress.toDouble() }.toFloat()) / n }
     fun has(id: String) = app.library.data.value.downloads.containsKey(id)
-    fun add(l: List<Track>) {
+    fun add(all: List<Track>) {
+        val l = all.filter { it.rights?.save != false }
+        if (l.isEmpty() && all.isNotEmpty()) { app.say("This may be played here, but not downloaded"); return }
         val new = l.filter { !it.live && it.source != Source.File && !has(it.id) && jobs.none { j -> j.track.id == it.id && j.failed == null } }.distinctBy { it.id }
         if (new.isEmpty()) { app.say("Already on this device"); return }
         if (jobs.isEmpty()) round = 0
