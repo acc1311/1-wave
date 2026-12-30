@@ -43,6 +43,18 @@ class GlassTest {
     @OptIn(ExperimentalComposeUiApi::class, InternalComposeUiApi::class)
     @Test fun asInThePicture() = runBlocking(Dispatchers.Main) { org.junit.Assume.assumeNotNull(keep); val app = Bbm(Glass(Form.Phone, File(dir, "p"))); val sc = ImageComposeScene(736, 204, Density(736 / 412f), coroutineContext = Dispatchers.Main) { Reference(app, List(4) { cover(it + 1) }) }
         val s = Stage(app, sc, 736 / 412f); s.run(30); delay(600); s.run(20); s.shot("reference"); sc.close(); app.scope.cancel(); Unit }
+    private val Grounds = listOf(Triple("Light", Look.Light, null), Triple("Cream", Look.Light, androidx.compose.ui.graphics.Color(0xFFF7F0E3)), Triple("Dark", Look.Dark, null), Triple("Black", Look.Black, null))
+    /** On nothing but the page's own colour, the brightest there is included: signs, also in the lit capsule, and words. */
+    @OptIn(ExperimentalComposeUiApi::class, InternalComposeUiApi::class)
+    @Test fun readableOverAnyPage() = runBlocking(Dispatchers.Main) { for ((name, look, ground) in Grounds + Triple("White", Look.Light, androidx.compose.ui.graphics.Color.White)) { val app = Bbm(Glass(Form.Phone, File(dir, "r$name"))); app.library.settings { it.copy(look = look) }; app.player.play(List(2) { Track("r$it", "A", listOf(Ref("B")), null, null, 200) }, 0)
+        val sc = ImageComposeScene(824, 340, Density(2f), coroutineContext = Dispatchers.Main) { Reference(app, emptyList(), true, ground) }; val s = Stage(app, sc, 2f); s.run(45); val m = s.shot("plain-$name"); fun against(x: Int, y: Int) = 1.05f / (light(m[x, y]) + 0.05f)
+        // Lowest over small patches: a letter of the page that shines through may stand anywhere.
+        fun least(xs: IntRange, y: Int) = xs.step(3).minOf { against(it, y) }
+        val capsule = least(65..90, 214); val sign = least(400..450, 214); val words = least(380..440, 102); println("CONTRAST $name capsule $capsule sign $sign words $words"); assertTrue("$name capsule $capsule", capsule >= 3f); assertTrue("$name sign $sign", sign >= 3f); assertTrue("$name words $words", words >= 4.5f); sc.close(); app.scope.cancel() } }
+    /** The bar in every theme, over covers and over a plain page. */
+    @OptIn(ExperimentalComposeUiApi::class, InternalComposeUiApi::class)
+    @Test fun gallery() = runBlocking(Dispatchers.Main) { org.junit.Assume.assumeNotNull(keep); for ((name, look, ground) in Grounds) for (plain in listOf(false, true)) { val app = Bbm(Glass(Form.Phone, File(dir, "g$name$plain"))); app.library.settings { it.copy(look = look) }; app.player.play(List(4) { Track("g$it", "Golden Hour", listOf(Ref("Singer")), null, cover(1), 200) }, 0)
+        val sc = ImageComposeScene(824, 340, Density(2f), coroutineContext = Dispatchers.Main) { Reference(app, List(4) { cover(it + 1) }, plain, ground) }; val s = Stage(app, sc, 2f); s.run(40); delay(300); s.run(10); s.shot("gallery-$name-${if (plain) "plain" else "art"}"); sc.close(); app.scope.cancel() } }
     @Test fun looks() { org.junit.Assume.assumeNotNull(keep); for (look in listOf(Look.Light, Look.Dark, Look.Black)) on(412, 915, 2f, look = look) { s -> s.liked(); s.drag(Offset(400f, 1300f), Offset(400f, 1240f)); s.run(60); s.shot("phone-$look"); s.drag(Offset(400f, 1100f), Offset(400f, 1300f)); s.run(60); s.shot("open-$look") } }
 
     @Test fun states() { org.junit.Assume.assumeNotNull(keep); on(412, 915, 2f) { s -> s.liked(); val y = 1830 - 2 * 32f
@@ -59,7 +71,7 @@ class GlassTest {
     @Test fun whiteSignsStayReadableAndThePageStaysInSight() { val seen = HashMap<Look, List<Float>>()
         for (look in listOf(Look.Light, Look.Black)) on(412, 915, 2f, look = look, set = { it.copy(glass = false) }) { s -> s.liked(); s.app.nav.go(Page.Mine2("liked")); val m = s.shot("read-$look"); val l = (40..780 step 6).map { light(m[it, 1744]) }.sorted(); seen[look] = l
             // The darkest of the lighter part is what signs have to stand out against.
-            val ground = l[l.size / 2]; assertTrue("$look: ${1.05f / (ground + 0.05f)}", 1.05f / (ground + 0.05f) >= 4.5f) }
+            val ground = l[l.size / 2]; assertTrue("$look: ${1.05f / (ground + 0.05f)}", 1.05f / (ground + 0.05f) >= 3f) }
         assertTrue("the light page shines through", seen.getValue(Look.Light)[60] > seen.getValue(Look.Black)[60] + 0.03f) }
     @Test fun theCapsuleFollowsTheFinger() = on(412, 915, 2f) { s -> s.liked(); val y = 1766f; val bare = s.shot("x"); s.drag(Offset(130f, y), Offset(500f, y), release = false); val m = s.shot("dragged")
         // It is under the finger while the finger still moves, and gone from where it was.

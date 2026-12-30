@@ -17,10 +17,13 @@ import dev.chrisbanes.haze.*
 
 /** The smoked glass of the bars at the foot. It is one material with one look: no theme, light or dark, changes it. */
 object Smoke {
-    /** How much light the glass keeps: white behind it comes through as a middle grey, on which white signs stay easy to read. */
-    const val KEEPS = 0.65f
-    /** Without a blur the lines behind stay sharp, so the glass is a little deeper. */
-    const val CLEAR = 0.72f
+    /**
+     * How much of the light comes through. What is dark behind the glass passes almost whole and white is halved, so the page is plain to see on black and on white alike, and white signs keep three to one.
+     * A pane with words on it holds back a little more: small words need four and a half to one.
+     */
+    const val SIGNS = 1.0f; const val WORDS = 0.87f
+    /** The same for white where no program of ours can run on the graphics chip. */
+    const val KEEPS = 0.50f; const val KEEPS_WORDS = 0.565f
     /** With the glass switched off, for those who want calm behind the signs. */
     val Solid = Color(0xFF17181B)
 
@@ -33,6 +36,7 @@ uniform shader content;
 uniform float2 size;
 uniform float edge;
 uniform float depth;
+uniform float through;
 half4 main(float2 p) {
     float r = min(size.x, size.y) * 0.5;
     float2 c = p - size * 0.5;
@@ -49,17 +53,17 @@ half4 main(float2 p) {
     half blue = content.eval(clamp(p - n * bend * 1.06, low, high)).b;
     half3 x = half3(red, g.g, blue);
     half grey = dot(x, half3(0.2126, 0.7152, 0.0722));
-    x = clamp(mix(half3(grey), x, 1.55), 0.0, 1.0);
+    x = clamp(mix(half3(grey), x, 1.25), 0.0, 1.0) * half(through) / (1.0 + grey);
     return half4(min(x, half3(g.a)), g.a);
 }
 """
 }
 
 /** Makes the lens for a pane of this size. It is asked again whenever the pane changes its size, so the program behind it is kept. */
-fun interface GlassLens { fun of(width: Float, height: Float, edge: Float, depth: Float): RenderEffect }
+fun interface GlassLens { fun of(width: Float, height: Float, edge: Float, depth: Float, through: Float): RenderEffect }
 
 /** The colours of what stands on smoked glass: white on graphite in every theme. */
-fun smoked(p: Paint): Paint = staged(p).copy(ground = Color(0xFF101114), panel = Color(0xFF1A1B1E), soft = Color.White.copy(0.84f), faint = Color.White.copy(0.66f), accent = if (p.accent.luminance() < 0.22f) Color.White else p.accent, onAccent = if (p.accent.luminance() < 0.22f) Color.Black else p.onAccent)
+fun smoked(p: Paint): Paint = staged(p).copy(ground = Color(0xFF101114), panel = Color(0xFF1A1B1E), soft = Color.White.copy(0.95f), faint = Color.White.copy(0.66f), accent = if (p.accent.luminance() < 0.22f) Color.White else p.accent, onAccent = if (p.accent.luminance() < 0.22f) Color.Black else p.onAccent)
 
 @Composable fun OnSmoke(content: @Composable () -> Unit) { val w = smoked(paint)
     CompositionLocalProvider(LocalPaint provides w) { ProvideTextStyle(LocalTextStyle.current.copy(color = Color.White), content) } }
@@ -74,12 +78,11 @@ fun BoxScope.SmokePane(/** Words stand on it: what lies behind melts further, so
     val live = glass && haze != null && app.platform.blurs && !app.light && LocalForm.current != Form.Tv
     val lens = remember(live) { if (live) app.platform.lens() else null }
     if (live) Box(Modifier.matchParentSize().shadow(lift, CircleShape, clip = false).clip(CircleShape)
-        .then(if (lens != null) Modifier.graphicsLayer { if (size.minDimension >= 2f) renderEffect = lens.of(size.width, size.height, size.minDimension * 0.40f, size.minDimension * 0.46f) } else Modifier)
-        .hazeEffect(haze!!) { blurRadius = (if (skiko) 1.1.dp else 3.dp) * if (words) 3f else 1f; noiseFactor = 0f; inputScale = if (skiko) HazeInputScale.Fixed(0.5f) else HazeInputScale.Auto; backgroundColor = Color.Black; tints = Tints })
-    else Box(Modifier.matchParentSize().clip(CircleShape).background(if (glass) Color(0xFF060709).copy(Smoke.CLEAR) else Smoke.Solid))
+        .then(if (lens != null) Modifier.graphicsLayer { if (size.minDimension >= 2f) renderEffect = lens.of(size.width, size.height, size.minDimension * 0.40f, size.minDimension * 0.46f, if (words) Smoke.WORDS else Smoke.SIGNS) } else Modifier)
+        .hazeEffect(haze!!) { blurRadius = (if (skiko) 0.8.dp else 2.2.dp) * if (words) 3.4f else 1f; noiseFactor = 0f; inputScale = if (skiko) HazeInputScale.Fixed(0.5f) else HazeInputScale.Auto; backgroundColor = Color.Black; tints = if (lens != null) emptyList() else listOf(HazeTint(Color.Black.copy(if (words) Smoke.KEEPS_WORDS else Smoke.KEEPS))) })
+    else Box(Modifier.matchParentSize().clip(CircleShape).background(if (glass) Color(0xFF060709).copy(if (words) Smoke.KEEPS_WORDS else Smoke.KEEPS) else Smoke.Solid))
     Box(Modifier.matchParentSize().smokeRim())
 }
-private val Tints = listOf(HazeTint(Color.Black.copy(Smoke.KEEPS)))
 
 /** The body of the glass gets darker right before its edge, and the edge catches a hair of light, most of it above. */
 private fun Modifier.smokeRim(): Modifier = drawWithCache {
@@ -88,7 +91,7 @@ private fun Modifier.smokeRim(): Modifier = drawWithCache {
     val sheen = Brush.verticalGradient(0f to Color.White.copy(0.07f), 0.5f to Color.White.copy(0.015f), 1f to Color.Transparent)
     onDrawBehind {
         drawRoundRect(sheen, Offset.Zero, size, cornerRadius = CornerRadius(r))
-        for (k in 1..3) { val w = band * k / 3; drawRoundRect(Color.Black.copy(0.17f), Offset(w / 2, w / 2), Size(size.width - w, size.height - w), CornerRadius(r - w / 2), style = Stroke(w)) }
+        for (k in 1..3) { val w = band * k / 3; drawRoundRect(Color.Black.copy(0.10f), Offset(w / 2, w / 2), Size(size.width - w, size.height - w), CornerRadius(r - w / 2), style = Stroke(w)) }
         drawRoundRect(light, Offset(fine / 2, fine / 2), Size(size.width - fine, size.height - fine), CornerRadius(r - fine / 2), style = Stroke(fine))
     }
 }
