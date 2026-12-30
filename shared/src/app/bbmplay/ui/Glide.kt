@@ -34,7 +34,7 @@ fun Glider(count: Int, chosen: Int, modifier: Modifier = Modifier, vertical: Boo
     LaunchedEffect(over, drag != null) { if (over >= 0 && drag == null) { val to = over.toFloat(); if (glow.value < 0.05f) { a.snapTo(to); b.snapTo(to) } else { val up = to > b.value; launch { a.animateTo(to, if (up) Springs.trail else Springs.lead) }; launch { b.animateTo(to, if (up) Springs.lead else Springs.trail) } }; launch { glow.animateTo(1f, tween(140)) } } else glow.animateTo(0f, tween(220)) }
     fun DrawScopeLike.place(v: Float): Float = if (vertical) v * row.toPx() + seam.toPx() * (v - (seamAt - 1)).coerceIn(0f, 1f) else v * size.width / count
     fun DrawScopeLike.pane(from: Float, to: Float): Rect { val u = if (vertical) row.toPx() else size.width / count; val x = place(from); val y = place(to) + u; return if (vertical) Rect(0f, x, size.width, y) else Rect(x, 0f, y, size.height) }
-    val selection = if (p.dark) Color(0xFF727277).copy(.55f) else Color.White.copy(.92f)
+    val selection = if (p.dark) Color(0xFF727277).copy(.55f) else p.card.copy(.92f)
     val ink = if (p.dark) Color.White else Color(0xFF171719)
     val path = remember { Path() }
     val cells = @Composable { c: Color, live: Boolean -> val one = @Composable { i: Int, m: Modifier -> val spotted = LocalSpot.current; val me = remember { FocusRequester() }
