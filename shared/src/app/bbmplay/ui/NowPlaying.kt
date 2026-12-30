@@ -84,8 +84,8 @@ import androidx.compose.ui.text.style.TextAlign
 internal fun grain(): Brush = Grain
 private val Grain: Brush by lazy { val n = 160; val b = ImageBitmap(n, n); val c = androidx.compose.ui.graphics.Canvas(b); val p = androidx.compose.ui.graphics.Paint(); val r = java.util.Random(7); for (y in 0 until n) for (x in 0 until n) { p.color = (if (r.nextBoolean()) Color.White else Color.Black).copy(r.nextFloat() * 0.055f); c.drawRect(x.toFloat(), y.toFloat(), x + 1f, y + 1f, p) }; ShaderBrush(ImageShader(b, TileMode.Repeated, TileMode.Repeated)) }
 
-/** On the player everything is white on the song's own colours, in every look. */
-fun staged(p: app.bbmplay.ui.Paint) = p.copy(dark = true, ground = if (p.pure) Color.Black else Color(0xFF111013), text = Color.White, soft = Color.White.copy(0.90f), faint = Color.White.copy(0.72f), name = Color.White, line = Color.White.copy(0.14f), high = Color.White.copy(0.14f), panel = Color(0xFF1A191D), accent = Color.White, onAccent = Color.Black, fill = Color.White, onFill = Color.Black)
+/** On the player everything is white on the song's own colours, in every look. Whatever a card or a light is made of has to be dark here too: a colour left from a light page would hide the white words. */
+fun staged(p: app.bbmplay.ui.Paint) = p.copy(dark = true, ground = if (p.pure) Color.Black else Color(0xFF111013), text = Color.White, soft = Color.White.copy(0.90f), faint = Color.White.copy(0.72f), name = Color.White, line = Color.White.copy(0.14f), high = Color.White.copy(0.14f), panel = Color(0xFF1A191D), card = Color(0xFF1A191D), glow = if (p.dark) p.glow else Color(0xFF49494D), second = if (p.dark) p.second else Color(0xFF232326), accent = Color.White, onAccent = Color.Black, fill = Color.White, onFill = Color.Black)
 @Composable fun OnStage(content: @Composable () -> Unit) { val w = staged(paint)
     CompositionLocalProvider(LocalPaint provides w) { ProvideTextStyle(LocalTextStyle.current.copy(color = Color.White), content) } }
 
