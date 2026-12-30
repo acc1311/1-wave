@@ -37,11 +37,12 @@ fun ReactionOverlay(app: Bbm, modifier: Modifier = Modifier, compact: Boolean = 
         }
     }
     val mood = shown ?: return
-    val face = if (compact) 62.dp else if (brief) 116.dp else 150.dp
     val mug = remember { Mug() }
-    Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+    BoxWithConstraints(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        // As large as the screen has room for, and never so large that it covers the page.
+        val face = if (compact) 62.dp else (minOf(maxWidth, maxHeight) * 0.44f).coerceIn(110.dp, if (brief) 140.dp else 220.dp)
         // Room around the face for what flies off it, as a layer that fades cuts off what lies outside.
-        Canvas(Modifier.requiredSize(face * 2.3f).graphicsLayer { alpha = 1f - ramp(time.value, 1.62f, 1.8f) }) { reaction(mood == Reaction.Like, time.value, mug, face.toPx() / 2f, if (brief) 5 else 9) }
+        Canvas(Modifier.requiredSize(face * 2.8f).graphicsLayer { alpha = 1f - ramp(time.value, 1.62f, 1.8f) }) { company(mood == Reaction.Like, time.value, mug, face.toPx() / 2f, if (compact) 0 else if (brief) 1 else 2) }
     }
 }
 
@@ -50,6 +51,14 @@ internal const val REACTION_SECONDS = 1.8f
 private fun ramp(t: Float, a: Float, b: Float): Float { val k = ((t - a) / (b - a)).coerceIn(0f, 1f); return k * k * (3f - 2f * k) }
 /** From 0 to 1 past the mark and back, as a spring does. */
 private fun leap(t: Float) = if (t <= 0f) 0f else 1f - exp(-8.5f * t) * cos(13f * t)
+
+/** The large face with up to two [small] ones, which come a beat later from behind it, turn towards it and do as it does. */
+internal fun DrawScope.company(happy: Boolean, t: Float, m: Mug, r: Float, small: Int) {
+    for (i in 0 until small) { val late = 0.15f + 0.13f * i; if (t <= late) continue
+        val side = if (i == 0) 1f else -1f; val k = leap(t - late); val away = ramp(t, 1.5f, 1.75f)
+        withTransform({ translate(side * r * (0.6f + (if (i == 0) 0.86f else 0.80f) * k - 0.5f * away), r * (if (i == 0) 0.62f else 0.30f)); scale(-side, 1f, center) }) { reaction(happy, t - late, m, r * if (i == 0) 0.44f else 0.33f, 3) } }
+    reaction(happy, t, m, r, if (small == 2) 9 else 5)
+}
 
 /** The moment [t] of a reaction. */
 internal fun DrawScope.reaction(happy: Boolean, t: Float, m: Mug, r: Float, many: Int = 9) {
@@ -73,7 +82,7 @@ internal fun DrawScope.reaction(happy: Boolean, t: Float, m: Mug, r: Float, many
         m.roll = 20f * swing + 3.5f * sin(t * 9f) * (1f - brave); m.yaw = 0f; m.pitch = 0.10f * sob; m.hop = -0.35f * sob; m.wide = 1f - 0.05f * sob
         val c = Offset(center.x, center.y + r * (0.45f - 0.40f * come + 0.35f * out)); val z = come * (1f - 0.75f * out)
         emoji(m, c, r * z.coerceAtLeast(0.001f))
-        for (i in 0 until many - 3) { val s = if (i % 2 == 0) -1f else 1f; val late = 0.62f + i * 0.13f; val k = ((t - late) / 0.62f).coerceIn(0f, 1f); if (k <= 0f || k >= 1f) continue
+        for (i in 0 until (many - 3).coerceAtLeast(0)) { val s = if (i % 2 == 0) -1f else 1f; val late = 0.62f + i * 0.13f; val k = ((t - late) / 0.62f).coerceIn(0f, 1f); if (k <= 0f || k >= 1f) continue
             val size = r / 50f * (0.85f + 0.3f * ((i * 3) % 4) / 4f) * leap(k) * z
             withTransform({ translate(c.x + s * r * (0.66f + 0.62f * k), c.y + r * (0.55f - 0.75f * k + 1.55f * k * k)); rotate(-s * (52f - 44f * k), Offset.Zero); scale(size, size, Offset.Zero) }) { glassDrop(1f - ramp(k, 0.75f, 1f)) } }
     }

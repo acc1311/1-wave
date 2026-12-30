@@ -21,7 +21,7 @@ class EmojiTest {
         try { repeat(6) { sc.render(it * 100_000_000L); delay(20) }; File(Shots.out, "$name.png").writeBytes(sc.render(1_000_000_000L).encodeToData()!!.bytes) } finally { sc.close(); a.scope.cancel(); dir.deleteRecursively() } }
 
     @Test fun greetings() = picture("emoji-greetings", 1640, 1240) { Column(Modifier.fillMaxSize()) { for (g in listOf(Color(0xFF121216), Color(0xFFF6F1E7))) Row(Modifier.fillMaxWidth().weight(1f).background(g).padding(10.dp)) { for (d in Daytime.entries) Column { Smiley(190.dp, day = d, pose = 0f); Row { Smiley(58.dp, day = d, pose = 0f); Smiley(58.dp, day = d, pose = 1f); Smiley(58.dp, day = d, pose = 2f) } } } } }
-    @Test fun moments() = picture("emoji-reactions", 2400, 1200) { Column(Modifier.fillMaxSize()) { for (happy in listOf(true, false)) Row(Modifier.fillMaxWidth().weight(1f).background(if (happy) Color(0xFF121216) else Color(0xFFF6F1E7))) { for (t in listOf(0.12f, 0.45f, 0.62f, 0.9f, 1.3f)) Canvas(Modifier.weight(1f).fillMaxHeight()) { reaction(happy, t, Mug(), 60.dp.toPx()) } } } }
+    @Test fun moments() = picture("emoji-reactions", 2400, 1200) { Column(Modifier.fillMaxSize()) { for (happy in listOf(true, false)) Row(Modifier.fillMaxWidth().weight(1f).background(if (happy) Color(0xFF121216) else Color(0xFFF6F1E7))) { for (t in listOf(0.12f, 0.45f, 0.62f, 0.9f, 1.3f)) Canvas(Modifier.weight(1f).fillMaxHeight()) { company(happy, t, Mug(), 60.dp.toPx(), 2) } } } }
 
     /** Counts the points that differ from the page at rest. */
     @Test fun aFaceForEachAndThenGone() = runBlocking(Dispatchers.Main) { for (light in listOf(false, true)) { val dir = kotlin.io.path.createTempDirectory().toFile(); val a = Bbm(Shots.Fake(Form.Phone, dir)); a.light = light; val song = Track("one", "One")
