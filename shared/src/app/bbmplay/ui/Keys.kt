@@ -67,7 +67,7 @@ private fun Modifier.glassKey(lit: Float): Modifier = drawBehind { val r = size.
 
 /** The three faces of the player, always in sight at the top: the picture, the words, and what comes next. */
 @Composable fun Faces(modifier: Modifier = Modifier) { val nav = LocalApp.current.nav; val l = listOf("cover" to "Player", "lyrics" to "Lyrics", "queue" to "Up next"); val at = when (nav.side) { "lyrics" -> 1; "queue" -> 2; else -> 0 }
-    Box(modifier.widthIn(max = 390.dp).fillMaxWidth().height(48.dp)) { SmokePane(words = true); Glider(3, at, Modifier.fillMaxSize().padding(3.5.dp), glass = true, name = { l[it].second }, onPick = { nav.side = l[it].first }) { i, c -> T(l[i].second, Type.small.copy(fontSize = 13.sp, fontWeight = if (i == at) androidx.compose.ui.text.font.FontWeight.Bold else androidx.compose.ui.text.font.FontWeight.Medium), color = c) } } }
+    Box(modifier.widthIn(max = 390.dp).fillMaxWidth().height(48.dp)) { OnSmoke { SmokePane(words = true); Glider(3, at, Modifier.fillMaxSize().padding(3.5.dp), glass = true, name = { l[it].second }, onPick = { nav.side = l[it].first }) { i, c -> T(l[i].second, Type.small.copy(fontSize = 13.sp, fontWeight = if (i == at) androidx.compose.ui.text.font.FontWeight.Bold else androidx.compose.ui.text.font.FontWeight.Medium), color = c) } } } }
 
 @Composable internal fun Modifier.playerGlass(): Modifier = if (!paint.dark) this else shadow(9.dp, CircleShape, clip = false)
     .clip(CircleShape)

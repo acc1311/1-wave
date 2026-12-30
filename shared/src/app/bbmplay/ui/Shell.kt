@@ -207,7 +207,7 @@ private fun WideShell(app: Bbm) {
         val whole = maxWidth; AnimatedVisibility(!typing, Modifier.align(Alignment.BottomCenter), enter = fadeIn() + slideInVertically { it }, exit = fadeOut() + slideOutVertically { it }) {
             Box(Modifier.fillMaxWidth().padding(start = l + m, end = r + m, bottom = foot + m), contentAlignment = Alignment.BottomCenter) { if (rail) {
                 if (q.current != null) Box(Modifier.widthIn(max = 1560.dp).fillMaxWidth().height(tall)) {
-                    OnSmoke { PlayerBar(app, whole.coerceAtMost(1560.dp) - m * 2, whole >= 1180.dp) }
+                    OnSmoke({ fold.stirs }) { PlayerBar(app, whole.coerceAtMost(1560.dp) - m * 2, whole >= 1180.dp) }
                 }
             } else FootBar(app, fold, list, Modifier.widthIn(max = if (flat) 1560.dp else 820.dp).fillMaxWidth(), tall = if (low) Bar.Tall else Bar.Wide, song = tall, each = if (low) 56.dp else if (flat) 60.dp else 74.dp, flat = flat) { _, w -> PlayerBar(app, w, whole >= 1180.dp) } } } }
 }
