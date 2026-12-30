@@ -126,21 +126,26 @@ private fun HomeFeed(regionKey: String) {
         if (!d.settings.welcomed) app.library.settings { it.copy(welcomed = true) }
         sc.launch { st.scrollToItem(0) }
     }
-    val listeningPane = LocalListeningPane.current
-    val deskHome = LocalLibraryRail.current && !choosing && selected == null
-    val featured = remember(deskHome, home.state.value, d.saved) {
-        if (!deskHome) emptyList() else {
+    val playingNow = app.player.queue.collectAsState().value.current != null
+    val rail = LocalLibraryRail.current; val tv = form == Form.Tv
+    val stage = (rail || tv) && !choosing && selected == null
+    // One large picture opens the page: the first album of the feed, or one of the user's own.
+    val featured = remember(stage, home.state.value, d.saved) {
+        if (!stage) emptyList() else {
             val feed = (home.state.value as? Load.Done)?.v?.shelves.orEmpty()
-            (d.saved.asSequence() + feed.asSequence().flatMap { it.entries.asSequence() }
-                .filterIsInstance<Tile>().map { it.card })
+            (feed.asSequence().flatMap { it.entries.asSequence() }
+                .filterIsInstance<Tile>().map { it.card } + d.saved.asSequence())
                 .filter { it.kind == Kind.Album && !it.art.isNullOrBlank() }
                 .distinctBy { it.title to it.subtitle }.take(12).map { Tile(it) }.toList()
         }
     }
     val refreshing = refresh != 0L && home.state.value is Load.Busy
+    val pull = androidx.compose.material3.pulltorefresh.rememberPullToRefreshState()
     androidx.compose.material3.pulltorefresh.PullToRefreshBox(
         isRefreshing = refreshing, onRefresh = { if (!refreshing) reloadHome() },
-        modifier = Modifier.fillMaxSize()
+        modifier = Modifier.fillMaxSize(), state = pull,
+        // Without a finger to pull it, the ring only shows while something is loading.
+        indicator = { if (form == Form.Phone || refreshing) androidx.compose.material3.pulltorefresh.PullToRefreshDefaults.Indicator(pull, refreshing, Modifier.align(Alignment.TopCenter)) }
     ) {
     if (phoneLook()) Rows(Modifier.fillMaxSize(), st, pads(), verticalArrangement = Arrangement.spacedBy(26.dp)) {
         val shelves = (home.state.value as? Load.Done)?.v?.shelves.orEmpty()
@@ -190,10 +195,10 @@ private fun HomeFeed(regionKey: String) {
             is Load.Done -> { val l = s.v.shelves + later; items(l.size) { PhoneShelf(l[it]) }; if (next != null) item { Busy() } }
         }
     } else
-    Rows(Modifier.fillMaxSize(), st, pads(), verticalArrangement = Arrangement.spacedBy(if (LocalLow.current) 14.dp else 20.dp)) {
+    Rows(Modifier.fillMaxSize(), st, pads(), verticalArrangement = Arrangement.spacedBy(if (LocalLow.current) 14.dp else if (rail) 28.dp else 20.dp)) {
         item { val day = daytime()
             val tall = form != Form.Tv && !LocalWide.current && !LocalLow.current; val hello = @Composable { m: Modifier -> Row(m, verticalAlignment = Alignment.CenterVertically) { AnimatedContent(day, Modifier.weight(1f, false), transitionSpec = { (fadeIn(tween(400)) + slideInVertically { it / 3 }) togetherWith fadeOut(tween(200)) }, label = "day") { T(it.words, if (LocalLow.current) Type.title.copy(fontSize = 24.sp) else Type.title) }; Spacer(Modifier.width(12.dp)); Smiley(if (LocalLow.current) 40.dp else 50.dp, sleepy = day == Daytime.Night) } }
-            Column(Modifier.fillMaxWidth().padding(horizontal = side())) { Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) { if (tall) { Crest(tall = 48.dp); Spacer(Modifier.weight(1f)) } else hello(Modifier.weight(1f)); if (form == Form.Tv || LocalWide.current && !LocalLow.current) Crest(tall = 46.dp)
+            Column(Modifier.fillMaxWidth().padding(horizontal = side())) { Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) { if (tall) { Crest(tall = 48.dp); Spacer(Modifier.weight(1f)) } else hello(Modifier.weight(1f)); if (!tv && !rail && LocalWide.current && !LocalLow.current) Crest(tall = 46.dp)
                 
                 HomeUpdates(); if (form == Form.Phone) { RoundB(Icons.Rounded.Insights, "My music in numbers", 44.dp, 23.dp) { app.nav.go(Page.Rotation) }; GearB() } }; if (tall) hello(Modifier.padding(top = 14.dp)) } }
         if (choosing) item("artist-picker") {
@@ -207,17 +212,22 @@ private fun HomeFeed(regionKey: String) {
                 editing = false
             }
         }
-        if (featured.isNotEmpty()) item("album-rail") {
-            BoxWithConstraints(Modifier.fillMaxWidth()) {
-                ShelfView(Shelf("Featured albums", featured), tile = ((maxWidth - side() * 2 - 48.dp) / 4).coerceIn(140.dp, 206.dp))
+        // The song that plays is in the bar at the foot of a large screen, and is not shown a second time.
+        if (!((rail || tv) && playingNow)) item("current-track") { ContinueCard() }
+        if (featured.isNotEmpty()) {
+            item("album-stage") { AlbumStage(featured.first().card) }
+            if (featured.size > 1) item("album-rail") {
+                BoxWithConstraints(Modifier.fillMaxWidth()) {
+                    ShelfView(Shelf("Featured albums", featured.drop(1)), tile = if (tv) tile() else ((maxWidth - side() * 2 - 60.dp) / 5).coerceIn(150.dp, 216.dp))
+                }
             }
         }
-        if (!listeningPane) item("current-track") { ContinueCard() }
-        item("quick-access") { QuickGrid(d) }
+        // In a window these stand in the sidebar.
+        if (!rail) item("quick-access") { QuickGrid(d) }
         if (!choosing && selected == null) {
             item("preferences") {
                 Row(Modifier.fillMaxWidth().padding(horizontal = side()), verticalAlignment = Alignment.CenterVertically) {
-                    T(if (favourites.isEmpty()) "Make it yours" else "Your artists", Type.head, Modifier.weight(1f))
+                    T(if (favourites.isEmpty()) "Make it yours" else "Your artists", Type.head.copy(fontSize = 22.sp, lineHeight = 28.sp), Modifier.weight(1f).padding(start = 4.dp))
                     Pill(if (favourites.isEmpty()) "Pick artists" else "Edit") {
                         editing = true
                         sc.launch { st.scrollToItem(0) }
@@ -226,10 +236,11 @@ private fun HomeFeed(regionKey: String) {
             }
             if (favourites.isNotEmpty()) {
                 item("chosen-artists") {
-                    LazyRow(contentPadding = PaddingValues(horizontal = side()), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                    val lead = remember { FocusRequester() }
+                    LazyRow(if (tv) Modifier.focusRestorer(lead) else Modifier, contentPadding = PaddingValues(horizontal = side()), horizontalArrangement = Arrangement.spacedBy(if (rail || tv) 22.dp else 14.dp)) {
                         items(favourites.size) { i ->
                             val artist = favourites[i]
-                            ArtistCircle(artist, false) { app.open(artist) }
+                            Box(if (i == 0) Modifier.focusRequester(lead) else Modifier) { ArtistCircle(artist, false, if (rail || tv) 104.dp else 72.dp) { app.open(artist) } }
                         }
                     }
                 }
@@ -360,6 +371,31 @@ private fun RecentCovers(recent: List<Track>) {
     }
 }
 
+/** An album across the whole page: its cover, and its colours melted behind it. On a television it is one single place for the remote. */
+@Composable
+private fun AlbumStage(album: Card) {
+    val app = LocalApp.current; val tv = LocalForm.current == Form.Tv; val menu = LocalMenu.current; val shape = RoundedCornerShape(26.dp); val cover = RoundedCornerShape(16.dp)
+    val dark = Color(0xFF0C0C10); var asked by remember(album.id) { mutableStateOf(false) }
+    Box(Modifier.padding(horizontal = side()).fillMaxWidth().height(if (tv) 218.dp else 256.dp).tap(shape, sink = 0.99f, label = "Open " + album.title, hold = { menu(Menu.ForCard(album)) }) { app.open(album) }.clip(shape).background(dark)) {
+        // On a weak device one plain run of colour does, painted at once.
+        val tones = rememberTones(album.art)
+        if (app.light) Box(Modifier.fillMaxSize().background(Brush.linearGradient(listOf((tones ?: Violet).glow, (tones ?: Violet).second, dark).map { androidx.compose.ui.graphics.lerp(it, dark, .55f) }))) else CompositionLocalProvider(LocalStill provides true) { Fluid(tones) }
+        Row(Modifier.fillMaxSize().padding(if (tv) 22.dp else 26.dp), verticalAlignment = Alignment.CenterVertically) {
+            Art(album.art, Modifier.fillMaxHeight().aspectRatio(1f).shadow(18.dp, cover), cover, 640)
+            Column(Modifier.weight(1f).padding(start = if (tv) 26.dp else 30.dp)) {
+                T("Featured album", Type.small, color = Color.White.copy(.78f))
+                T(album.title, Type.hero.copy(fontSize = 38.sp, lineHeight = 42.sp, letterSpacing = (-1).sp), Modifier.padding(top = 4.dp), Color.White, 2)
+                if (album.subtitle.isNotBlank()) T(album.subtitle, Type.item.copy(fontWeight = FontWeight.Medium), Modifier.padding(top = 6.dp), Color.White.copy(.84f))
+                if (!tv) Row(Modifier.padding(top = 20.dp).height(44.dp).tap(CircleShape, label = "Play " + album.title) {
+                    if (!asked) { asked = true; app.scope.launch { try { app.player.play(openCard(app, album).tracks, 0, album.title) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { app.say("That didn't load") } finally { asked = false } } }
+                }.semantics { contentDescription = "Play " + album.title }.clip(CircleShape).background(Color.White).padding(start = 16.dp, end = 22.dp), verticalAlignment = Alignment.CenterVertically) {
+                    if (asked) LoadMark(20.dp, dark) else Ic(Icons.Rounded.PlayArrow, 20.dp, dark); T("Play", Type.item.copy(fontSize = 15.sp), Modifier.padding(start = 9.dp), dark)
+                }
+            }
+        }
+    }
+}
+
 @Composable
 private fun HomeUpdates() {
     val app = LocalApp.current
@@ -407,7 +443,7 @@ private fun ContinueCard() {
         Row(Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically) {
         val openSong = { if (current == null) app.continueListening(); app.nav.show(); Unit }
-        val area = Modifier.weight(1f)
+        val area = Modifier.weight(1f).padding(end = if (large) 16.dp else 0.dp)
         Row(if (current == null) area.tap(cover, label = "Open player, $title", onClick = openSong)
             else area.seekSurface(song, "Open player, $title", single = openSong), verticalAlignment = Alignment.CenterVertically) {
             Art(song.art, Modifier.size(if (large) 108.dp else 68.dp), cover, 320)
@@ -451,13 +487,14 @@ private fun QuickGrid(d: LibraryData) {
     val p = paint
     val tv = LocalForm.current == Form.Tv
     Row(Modifier.padding(horizontal = side()).widthIn(max = 840.dp).fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        horizontalArrangement = Arrangement.spacedBy(if (tv) 16.dp else 8.dp)) {
         @Composable fun Shortcut(title: String, icon: ImageVector, page: String, count: Int) {
-            Column(Modifier.weight(1f).raisedCard(RoundedCornerShape(18.dp)).tap(RoundedCornerShape(18.dp), label = "$title, $count songs") {
-                app.nav.go(Page.Mine2(page))
-            }.padding(vertical = 10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                Ic(icon, if (tv) 30.dp else 24.dp, p.text)
-                T(title, Type.item.copy(fontSize = if (tv) 16.sp else 13.sp, lineHeight = if (tv) 20.sp else 17.sp),
+            val open = { app.nav.go(Page.Mine2(page)) }
+            if (tv) Row(Modifier.weight(1f).height(64.dp).raisedCard(RoundedCornerShape(18.dp)).tap(RoundedCornerShape(18.dp), label = "$title, $count songs", onClick = open).padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically) {
+                Ic(icon, 24.dp, p.text); Column(Modifier.padding(start = 14.dp)) { T(title, Type.item); T(songCount(count), Type.small, color = p.soft) }
+            } else Column(Modifier.weight(1f).raisedCard(RoundedCornerShape(18.dp)).tap(RoundedCornerShape(18.dp), label = "$title, $count songs", onClick = open).padding(vertical = 10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Ic(icon, 24.dp, p.text)
+                T(title, Type.item.copy(fontSize = 13.sp, lineHeight = 17.sp),
                     Modifier.padding(top = 7.dp), color = p.text, lines = 2, align = androidx.compose.ui.text.style.TextAlign.Center)
             }
         }

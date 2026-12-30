@@ -45,6 +45,8 @@ data class Settings(
     val dns: DnsMode = DnsMode.System,
     /** Liked songs are downloaded by themselves; the screen stays on while words run; lyrics also in another language, and in which (empty: the device's); a server of one's own for the listening diary. */
     val keepLiked: Boolean = false, val lyricsAwake: Boolean = true, val translate: Boolean = false, val translateTo: String = "", val listenHost: String = "",
+    /** In a large window: the song and what comes next in a column of their own, and the sidebar drawn together to its icons. */
+    val songPanel: Boolean = false, val slimSidebar: Boolean = false,
 )
 /** A sound of the user's own, under a name. */
 @Serializable data class OwnSound(val name: String, val sound: SoundSettings)
