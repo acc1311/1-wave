@@ -145,7 +145,9 @@ private fun Pages(app: Bbm, modifier: Modifier = Modifier) {
         keep.SaveableStateProvider(e.key) {
             val f = remember { FocusRequester() }
             val spot = remember { mutableStateOf<FocusRequester?>(null, neverEqualPolicy()) }; val kept = androidx.compose.runtime.saveable.rememberSaveable { mutableIntStateOf(0) }
-            if (tv) { val enter = remember { { val s = spot.value; s != null && runCatching { s.requestFocus() }.getOrDefault(false) || runCatching { f.requestFocus() }.getOrDefault(false) } }; DisposableEffect(e.key) { app.nav.page = enter; onDispose { if (app.nav.page === enter) app.nav.page = null } }; LaunchedEffect(Unit) { app.nav.waits = true; repeat(330) { delay(90); if (!app.nav.waits) return@LaunchedEffect; if (enter()) { app.nav.waits = false; return@LaunchedEffect } } } }
+            if (tv) { // As a sheet closes, the system hands the remote to the first thing on the page. What it was on before the sheet came is kept from that.
+                val pinned = remember { mutableStateOf<FocusRequester?>(null) }; val over = app.nav.menu || app.nav.open || app.nav.spot; LaunchedEffect(over) { if (over && pinned.value == null) pinned.value = spot.value }
+                val enter = remember { { val s = pinned.value ?: spot.value; (s != null && runCatching { s.requestFocus() }.getOrDefault(false) || runCatching { f.requestFocus() }.getOrDefault(false)).also { if (it) pinned.value = null } } }; DisposableEffect(e.key) { app.nav.page = enter; onDispose { if (app.nav.page === enter) app.nav.page = null } }; LaunchedEffect(Unit) { app.nav.waits = true; repeat(330) { delay(90); if (!app.nav.waits) return@LaunchedEffect; if (enter()) { app.nav.waits = false; return@LaunchedEffect } } } }
             Box(if (tv) Modifier.focusRequester(f).focusRestorer().focusGroup() else Modifier) { CompositionLocalProvider(LocalSpot provides if (tv) spot else null, LocalKept provides if (tv) kept else null, LocalPage provides true) { PageView(e.page) } }
         }
     }
@@ -341,8 +343,10 @@ private fun TvShell(app: Bbm) {
     DisposableEffect(Unit) { nav.rail = { runCatching { keys[now.coerceIn(0, list.lastIndex)].requestFocus() }.getOrDefault(false) }; onDispose { nav.rail = null } }
     // The remote is never nowhere: when what it was on goes away, the page takes it again.
     var any by remember { mutableStateOf(true) }; LaunchedEffect(any, nav.open, nav.spot, nav.menu) { if (!any && !nav.open && !nav.spot && !nav.menu) { delay(240); if (nav.barred && nav.controls?.invoke() == true) return@LaunchedEffect; if (nav.page?.invoke() != true && nav.controls?.invoke() != true) nav.rail?.invoke() } }
-    Box(Modifier.fillMaxSize().onPreviewKeyEvent { if (it.type == KeyEventType.KeyDown && it.key in listOf(Key.DirectionUp, Key.DirectionDown, Key.DirectionLeft, Key.DirectionRight, Key.DirectionCenter, Key.Enter)) { nav.waits = false; nav.leaving = false }; false }.onFocusChanged { any = it.hasFocus }) { Aurora(strength = 0.9f, disc = Offset(0.10f, 0.20f))
-        Box(Modifier.fillMaxSize().padding(start = 107.dp).focusGroup()) { Column(Modifier.fillMaxSize()) { CompositionLocalProvider(LocalHead provides 17.dp, LocalFoot provides 10.dp, androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides Pivot) { Pages(app, Modifier.weight(1f).fillMaxWidth()) }
+    Box(Modifier.fillMaxSize().onPreviewKeyEvent { if (it.type == KeyEventType.KeyDown && it.key in listOf(Key.DirectionUp, Key.DirectionDown, Key.DirectionLeft, Key.DirectionRight, Key.DirectionCenter, Key.Enter)) { nav.waits = false; nav.leaving = false }; false }.onFocusChanged { any = it.hasFocus }
+        // Under the player and the search nothing takes the remote, not even when what it was on up there has just gone.
+        .focusProperties { onEnter = { if (nav.open && q.current != null || nav.spot) cancelFocusChange() } }.focusGroup()) { Aurora(strength = 0.9f, disc = Offset(0.10f, 0.20f))
+        Box(Modifier.fillMaxSize().padding(start = 107.dp).focusGroup()) { Column(Modifier.fillMaxSize()) { CompositionLocalProvider(LocalHead provides 17.dp, LocalFoot provides 10.dp, androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides Pivot) { Pages(app, Modifier.weight(1f).fillMaxWidth().ways(nav)) }
                 val t = q.current; if (t != null) { val pos = rememberPosition(1000); val dur = app.player.durationMs; val play = remember { FocusRequester() }
                     DisposableEffect(Unit) { nav.controls = { runCatching { play.requestFocus() }.getOrDefault(false) }; onDispose { nav.controls = null; nav.inBar = false } }
                     // A television draws everything at 0.94: what is 51 wide and 29 high here is the 48 and 27 that some screens cut off.
@@ -370,6 +374,10 @@ private fun TvShell(app: Bbm) {
                 list.forEachIndexed { i, t -> val lit = open && foc == i; Row(Modifier.fillMaxWidth().height(46.dp).focusRequester(keys[i]).onFocusChanged { if (it.hasFocus) foc = i }.tap(CircleShape, ring = false, role = Role.Tab) { nav.waits = true; if (i == at && nav.stack.size == 1) { if (t.page == Page.Home) nav.go(Page.Home); nav.page?.invoke() } else nav.place(t.page) }.semantics { selected = i == at; contentDescription = t.name }.padding(horizontal = 11.dp), verticalAlignment = Alignment.CenterVertically) { Sign(t.page == Page.SettingsPage, i == at, 23.dp, if (lit) Color(0xFF131418) else if (i == at) p.accent else p.soft) { Ic(t.icon, 23.dp, if (lit) Color(0xFF131418) else if (i == at) p.accent else p.soft) }; if (open) { Spacer(Modifier.width(15.dp)); T(t.name, Type.item, color = if (lit) Color(0xFF131418) else if (i == at) p.text else p.soft) } } } }; Spacer(Modifier.weight(1f)) }
     }
 }
+/** No page is a dead end for the remote: past its foot lies the song, to the left always the rail and never the song below, and to the right nothing. */
+private fun Modifier.ways(nav: Nav): Modifier = composed { val focus = LocalFocusManager.current
+    onKeyEvent { e -> if (e.type != KeyEventType.KeyDown) false else when (e.key) { Key.DirectionDown -> { if (!focus.moveFocus(FocusDirection.Down)) nav.controls?.invoke(); true }; Key.DirectionLeft -> { if (!focus.moveFocus(FocusDirection.Left)) nav.rail?.invoke(); true }; else -> false } }
+        .focusProperties { onExit = { if (requestedFocusDirection == FocusDirection.Left) nav.rail?.invoke() else if (requestedFocusDirection == FocusDirection.Right) cancelFocusChange() } }.focusGroup() }
 /** What the remote is on stands at the same height, with its heading above and the next row in sight below. */
 private val Pivot = object : androidx.compose.foundation.gestures.BringIntoViewSpec { override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float { val want = (containerSize * 0.32f).coerceAtMost((containerSize - size).coerceAtLeast(0f) * 0.6f); return offset - want } }
 

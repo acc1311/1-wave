@@ -350,6 +350,10 @@ fun TitleBlock(t: Track, big: Boolean, modifier: Modifier = Modifier) {
     var held by remember(q.tracks) { mutableIntStateOf(-1) }
     var shift by remember(q.tracks) { mutableFloatStateOf(0f) }
     var step by remember { mutableFloatStateOf(1f) }
+    // A song moved with the remote takes the remote along, so that the next press moves it on.
+    var along by remember { mutableIntStateOf(-1) }; var upwards by remember { mutableStateOf(false) }; val keyUp = remember { FocusRequester() }; val keyDown = remember { FocusRequester() }
+    LaunchedEffect(along, q.tracks) { if (along >= 0) { repeat(8) { delay(24); if ((if (upwards) listOf(keyUp, keyDown) else listOf(keyDown, keyUp)).any { runCatching { it.requestFocus() }.getOrDefault(false) }) { along = -1; return@LaunchedEffect } }; along = -1 } }
+    fun carry(from: Int, to: Int) { upwards = to < from; along = to; app.player.move(from, to) }
     val target = if (held < 0) -1 else (held + (shift / step).roundToInt()).coerceIn(q.tracks.indices)
      LaunchedEffect(q.current?.id) { if (held < 0 && q.index in q.tracks.indices) { if (focus != null) st.scrollToItem(q.index) else st.animateScrollToItem(q.index) } }
     Column(modifier) { Row(Modifier.fillMaxWidth().padding(horizontal = pad, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) { Column(Modifier.weight(1f)) { T("Up next", Type.head); T("${(q.tracks.size - q.index - 1).coerceAtLeast(0)} left", Type.small, color = p.soft) }
@@ -373,8 +377,8 @@ fun TitleBlock(t: Track, big: Boolean, modifier: Modifier = Modifier) {
                 else -> 0f
             }, tween(135), label = "Queue gap")
             Box(Modifier.zIndex(if (lift) 1f else 0f).graphicsLayer { translationY = if (lift) shift else gap; scaleX = if (lift) .98f else 1f; scaleY = scaleX; alpha = if (i < q.index) 0.5f else 1f }) { SongRow(t, if (lift) Modifier.clip(RoundedCornerShape(16.dp)).background(Color.Black.copy(0.5f)) else if (focus != null && i == q.index) Modifier.focusRequester(focus) else Modifier, pad = pad, trailing = if (LocalForm.current == Form.Tv) ({
-                if (i > q.index + 1) RoundB(Icons.Rounded.KeyboardArrowUp, "Move up", 44.dp) { app.player.move(i, i - 1) }
-                if (i > q.index && i < q.tracks.lastIndex) RoundB(Icons.Rounded.KeyboardArrowDown, "Move down", 44.dp) { app.player.move(i, i + 1) }
+                if (i > q.index + 1) RoundB(Icons.Rounded.KeyboardArrowUp, "Move up", 44.dp, modifier = if (i == along) Modifier.focusRequester(keyUp) else Modifier) { carry(i, i - 1) }
+                if (i > q.index && i < q.tracks.lastIndex) RoundB(Icons.Rounded.KeyboardArrowDown, "Move down", 44.dp, modifier = if (i == along) Modifier.focusRequester(keyDown) else Modifier) { carry(i, i + 1) }
             }) else ({ if (i != q.index) RoundB(Icons.Rounded.Close, "Remove from the queue", 38.dp, 18.dp, p.faint) { app.player.remove(i) }
                 Box(Modifier.size(44.dp).semantics { contentDescription = "Drag to move" }.pointerInput(i, q.tracks) { detectDragGestures({ step = (st.layoutInfo.visibleItemsInfo.firstOrNull { it.index == i }?.size ?: 1).coerceAtLeast(1).toFloat(); held = i; shift = 0f }, { val to = (i + (shift / step).roundToInt()).coerceIn(q.tracks.indices); held = -1; shift = 0f; if (to != i) app.player.move(i, to) }, { held = -1; shift = 0f }) { c, a -> c.consume(); shift = (shift + a.y).coerceIn(-i * step, (q.tracks.lastIndex - i) * step) } }, contentAlignment = Alignment.Center) { Ic(Icons.Rounded.DragHandle, 22.dp, p.faint) } })) { app.player.jump(i) } } } } } }
 
@@ -410,7 +414,7 @@ fun TitleBlock(t: Track, big: Boolean, modifier: Modifier = Modifier) {
                     if (nav.open && runCatching { f.requestFocus() }.getOrDefault(false)) return@LaunchedEffect
                 }
                 repeat(10) { delay(70); /* Closed meanwhile, the remote belongs to the bar. */ if (!nav.open) return@LaunchedEffect; if (if (panel == "queue") runCatching { first.requestFocus() }.getOrDefault(false) else hands()) return@LaunchedEffect }; hands() }
-            LaunchedEffect(held, nav.menu) { if (!held && !nav.menu) { delay(900); if (nav.open) hands() } }
+            LaunchedEffect(held, nav.menu) { if (!held && !nav.menu) { delay(240); if (nav.open) hands() } }
             Row(Modifier.fillMaxSize().padding(horizontal = 51.dp).onFocusChanged { held = it.hasFocus }, verticalAlignment = Alignment.CenterVertically) {
                 AnimatedContent(panel, Modifier.weight(1.08f).fillMaxHeight().focusGroup(), transitionSpec = { fadeIn(tween(240)) togetherWith fadeOut(tween(130)) }, label = "side") { v -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { when (v) { "queue" -> QueueView(Modifier.padding(top = 30.dp), pad = 12.dp, focus = first); "lyrics" -> LyricsView(t, size = 34f, pad = 12.dp); else -> StageView(t, min(h.value - 48, w.value * 0.44f).dp) } } }
                 Spacer(Modifier.width(44.dp))

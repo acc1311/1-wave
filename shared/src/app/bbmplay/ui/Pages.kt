@@ -313,7 +313,9 @@ private fun AlbumStage(album: Card) {
     val app = LocalApp.current; val tv = LocalForm.current == Form.Tv; val menu = LocalMenu.current; val shape = RoundedCornerShape(26.dp); val cover = RoundedCornerShape(16.dp)
     val dark = Color(0xFF0C0C10); var asked by remember(album.id) { mutableStateOf(false) }
     Box(Modifier.padding(horizontal = side()).fillMaxWidth().height(if (tv) 218.dp else 256.dp).tap(shape, sink = 0.99f, label = "Open " + album.title, hold = { menu(Menu.ForCard(album)) }) { app.open(album) }.clip(shape).background(dark)) {
-        CompositionLocalProvider(LocalStill provides true) { Fluid(rememberTones(album.art)) }
+        // On a weak device one plain run of colour does, painted at once.
+        val tones = rememberTones(album.art)
+        if (app.light) Box(Modifier.fillMaxSize().background(Brush.linearGradient(listOf((tones ?: Violet).glow, (tones ?: Violet).second, dark).map { androidx.compose.ui.graphics.lerp(it, dark, .55f) }))) else CompositionLocalProvider(LocalStill provides true) { Fluid(tones) }
         Row(Modifier.fillMaxSize().padding(if (tv) 22.dp else 26.dp), verticalAlignment = Alignment.CenterVertically) {
             Art(album.art, Modifier.fillMaxHeight().aspectRatio(1f).shadow(18.dp, cover), cover, 640)
             Column(Modifier.weight(1f).padding(start = if (tv) 26.dp else 30.dp)) {

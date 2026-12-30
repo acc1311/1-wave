@@ -159,6 +159,63 @@ class WalkTest {
         val row = step(KeyEvent.KEYCODE_DPAD_DOWN); assertTrue("the shortcuts: $row", row.isNotEmpty() && !row.startsWith("Album")); snap("tv-home-row")
         var n = 0; while (!app.nav.inBar && n++ < 14) step(KeyEvent.KEYCODE_DPAD_DOWN); assertTrue("down leads to the song at last", app.nav.inBar); step(KeyEvent.KEYCODE_DPAD_UP); assertFalse(app.nav.inBar)
     }
+    /** Every page of a television by remote alone: what the remote is on is always there and wholly in sight, every row leads on, the rail gives back the place one left, and Back goes one place at a time. */
+    @Test @Config(qualifiers = "w960dp-h540dp-land-television-xhdpi-keyshidden-dpad") fun everyPageByRemote() {
+        Assume.assumeTrue(app.platform.form == Form.Tv); val nav = app.nav; val wrong = ArrayList<String>()
+        org.robolectric.Shadows.shadowOf(rule.activity.application).declareComponentUnbindable(android.content.ComponentName(rule.activity, PlayService::class.java))
+        app.library.settings { it.copy(glass = false, navigationGlass = false, welcomed = true, updates = false) }; pass(1500)
+        val songs = (1..24).map { Track("id$it", "Song $it", listOf(Ref("Singer $it", "UC$it")), Ref("Album"), seconds = 200) }; val market = "${app.platform.country}:${app.platform.language}"
+        val cards = (1..9).map { Tile(Card(Kind.Album, "album$it", "Album $it", "Album • Singer", "file:///none$it.png")) }; val feed = Feed(listOf(Shelf("New", cards), Shelf("Songs", songs.take(12).map { Song(it) }), Shelf("Lists", (1..8).map { Tile(Card(Kind.Playlist, "list$it", "List $it", "Playlist")) })))
+        hold("explore:$market", feed); hold("charts:$market", Feed(listOf(Shelf("Charts", (1..9).map { Tile(Card(Kind.Album, "chart$it", "Chart $it", "Album")) })))); hold("moods:$market", Feed(emptyList(), moods = listOf("Moods" to (1..9).map { Mood("Mood $it", 0xFF3366FF, "b$it", null) })))
+        rule.runOnUiThread { songs.take(14).forEach { app.library.like(it) }; songs.forEach { app.library.played(it); repeat(3) { _ -> app.library.listened(it, 100) } }; repeat(5) { app.library.create("List of mine $it", songs.drop(it).take(9 + it)) }; app.library.editQueued { songs.take(6) }; (1..6).forEach { app.library.keep(Card(Kind.Album, "kept$it", "Kept $it", "Album")) }; app.player.play(songs, 3) }; pass(1500)
+        fun node() = rule.onAllNodes(isFocused()).fetchSemanticsNodes().lastOrNull()
+        fun on() = focused() ?: node()?.config?.getOrNull(androidx.compose.ui.semantics.SemanticsActions.OnClick)?.label ?: node()?.let { "?" + it.boundsInRoot } ?: ""
+        fun look(where: String) { val n = node(); if (n == null) { wrong += "$where: nothing has the remote"; return }; val b = n.boundsInRoot; val whole = minOf(n.size.height.toFloat(), 500f); if (b.height < whole * 0.85f || b.width < minOf(n.size.width.toFloat(), 1500f) * 0.7f) wrong += "$where: '${on()}' is cut off, ${b.width.toInt()}x${b.height.toInt()} of ${n.size}" }
+        fun step(k: Int, where: String): String { key(k); pass(350); look(where); return on() + "@" + node()?.boundsInRoot?.let { "${it.left.toInt()},${it.top.toInt()}" } }
+        fun at() = on() + "@" + node()?.boundsInRoot?.let { "${it.left.toInt()},${it.top.toInt()}" }
+        hold("artist:UCx", Artist(Card(Kind.Artist, "UCx", "The singer", "Artist"), "2 million", "About the singer", songs.take(5), null, listOf(Shelf("Albums", cards), Shelf("Singles", (1..6).map { Tile(Card(Kind.Album, "single$it", "Single $it", "Single")) }), Shelf("Fans might also like", (1..6).map { Tile(Card(Kind.Artist, "UCo$it", "Other $it", "Artist")) }))))
+        val own = app.library.data.value.playlists.first().id
+        for ((name, page) in listOf("explore" to Page.Explore, "library" to Page.Mine, "radio" to Page.RadioPage, "liked" to Page.Mine2("liked"), "queued" to Page.Mine2("queued"), "downloads" to Page.Mine2("downloads"), "device" to Page.Mine2("own"), "numbers" to Page.Rotation, "concerts" to Page.ConcertsPage, "playlist" to Page.OwnList(own), "studio" to Page.Studio, "settings" to Page.SettingsPage, "about" to Page.About, "artist" to Page.ArtistPage("UCx", "The singer")).filter { x -> System.getenv("PAGES")?.split(',')?.contains(x.first) != false }) {
+            rule.runOnUiThread { nav.go(Page.Home) }; pass(900); rule.runOnUiThread { nav.go(page) }; pass(2500); look("$name opens"); val way = arrayListOf(on()); snap("walk-$name")
+            // Down to the end: every press leads somewhere, and the last one to the song at the foot.
+            var last = ""; var n = 0; while (!nav.inBar && n++ < 45) { last = at(); val now = step(KeyEvent.KEYCODE_DPAD_DOWN, "$name down $n"); if (nav.railed) { wrong += "$name: down leads to the rail"; break }; if (now == last) { wrong += "$name: stuck going down on $now"; break }; way += now.substringBefore('@')
+                // Along the row and back.
+                if (!nav.inBar && n <= 6) { var r = 0; var was = now; while (r < 12) { val x = step(KeyEvent.KEYCODE_DPAD_RIGHT, "$name row $n right $r"); if (x == was) break; if (nav.inBar) { wrong += "$name: right leads to the bar from $was"; break }; was = x; r++ }; repeat(r) { if (!nav.railed) step(KeyEvent.KEYCODE_DPAD_LEFT, "$name row $n back") }; if (nav.railed) { key(KeyEvent.KEYCODE_DPAD_RIGHT); pass(500) }; if (at() != now) println("SIDE $name row $n: $now, back on ${at()}") } }; if (!nav.inBar && n > 45) wrong += "$name: the song at the foot is never reached"
+            println("WAY $name: $way"); if (nav.inBar) { val up = step(KeyEvent.KEYCODE_DPAD_UP, "$name up from the bar"); if (nav.inBar) wrong += "$name: up does not leave the bar, $up" }
+            // Up to the top again, then the rail and back to the same place.
+            last = ""; n = 0; while (n++ < 50) { val now = step(KeyEvent.KEYCODE_DPAD_UP, "$name up $n"); if (now == last || nav.railed || nav.inBar) break; last = now }; println("TOP $name: ${on()} railed ${nav.railed}")
+            if (!nav.railed) { var l = 0; var here = on(); while (!nav.railed && l++ < 12) { here = on(); step(KeyEvent.KEYCODE_DPAD_LEFT, "$name left") }; if (!nav.railed) wrong += "$name: left never reaches the rail, on ${on()}" else { key(KeyEvent.KEYCODE_DPAD_RIGHT); pass(600); if (on() != here) wrong += "$name: the rail gave back ${on()} and not $here" } }
+            // Back: the song, the page before, Home.
+            n = 0; val back = ArrayList<String>(); while (nav.canBack && n++ < 8) { key(KeyEvent.KEYCODE_BACK); pass(900); back += "${nav.current.page::class.simpleName}/${on()}${if (nav.railed) " rail" else if (nav.inBar) " bar" else ""}"; look("$name back $n") }; println("BACK $name: $back"); if (nav.current.page != Page.Home || n > 4) wrong += "$name: Back took $n, $back" }
+        println("WRONG " + wrong.size + "\n" + wrong.joinToString("\n")); assertTrue(wrong.joinToString("\n"), wrong.isEmpty())
+    }
+    /** The player, the words, the queue, the search and a song's sheet: whichever way the arrows are pressed, the remote is on something in sight, stays inside, and gets to every button there is. */
+    @Test @Config(qualifiers = "w960dp-h540dp-land-television-xhdpi-keyshidden-dpad") fun everyButtonByArrows() {
+        Assume.assumeTrue(app.platform.form == Form.Tv); val nav = app.nav; val wrong = ArrayList<String>()
+        org.robolectric.Shadows.shadowOf(rule.activity.application).declareComponentUnbindable(android.content.ComponentName(rule.activity, PlayService::class.java))
+        app.library.settings { it.copy(glass = false, navigationGlass = false, welcomed = true, updates = false) }; pass(1500)
+        val songs = (1..24).map { Track("id$it", "Song $it", listOf(Ref("Singer $it", "UC$it")), Ref("Album"), seconds = 200) }
+        hold("search:0:song", Results(null, songs.map { Song(it) })); rule.runOnUiThread { songs.take(9).forEach { app.library.played(it) }; listOf("one", "two", "three").forEach { app.library.searched(it) }; app.player.play(songs, 3) }; pass(1500)
+        fun named(n: androidx.compose.ui.semantics.SemanticsNode) = n.config.getOrNull(androidx.compose.ui.semantics.SemanticsProperties.ContentDescription)?.firstOrNull() ?: n.config.getOrNull(androidx.compose.ui.semantics.SemanticsProperties.Text)?.firstOrNull()?.text ?: n.config.getOrNull(androidx.compose.ui.semantics.SemanticsActions.OnClick)?.label ?: "?"
+        fun node() = rule.onAllNodes(isFocused()).fetchSemanticsNodes().lastOrNull()
+        val arrows = listOf(KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_LEFT)
+        fun roam(name: String, inside: () -> Boolean) { snap("roam-$name"); val seen = LinkedHashSet<String>(); val dice = java.util.Random(7); var lost = 0; println("OPENS $name on ${node()?.let(::named)}")
+            fun mark(k: Int) { val n = node(); if (n != null && named(n) in listOf("Home", "Smiley", "Check for updates", "Liked songs", "Pick artists")) wrong += "$name: on '${named(n)}' beneath, after $k"; if (n == null) { lost++; return }; seen += named(n); val b = n.boundsInRoot; if (b.height < minOf(n.size.height, 500) * 0.8f || b.width < n.size.width * 0.7f) wrong += "$name: '${named(n)}' cut off after $k, ${b.width.toInt()}x${b.height.toInt()} of ${n.size}" }
+            mark(0); var k = arrows[0]; for (i in 0 until 170) { if (dice.nextInt(3) == 0) k = arrows[dice.nextInt(4)]; val was = node()?.let(::named); key(k); mark(k); if (!inside()) { wrong += "$name: $k on '$was' leads out"; break } }
+            val all = rule.onAllNodes(androidx.compose.ui.test.hasClickAction()).fetchSemanticsNodes().filter { it.boundsInRoot.width > 0 && it.boundsInRoot.height > 0 }.map(::named).toSet(); println("SEEN $name: $seen"); println("MISSED $name: ${all - seen}"); if (lost > 0) wrong += "$name: $lost presses with nothing in hand" }
+        for (side in listOf("cover", "lyrics", "queue")) { rule.runOnUiThread { nav.side = side; nav.open = true }; pass(1800)
+            if (side == "queue") { fun on() = node()?.let { named(it) }
+                fun order() = app.player.queue.value.tracks.map { it.title }
+                key(KeyEvent.KEYCODE_DPAD_DOWN, 3); assertEquals("Song 7", on()); key(KeyEvent.KEYCODE_DPAD_RIGHT); assertEquals("Move up", on()); key(KeyEvent.KEYCODE_DPAD_RIGHT); assertEquals("Move down", on()); key(KeyEvent.KEYCODE_DPAD_LEFT); assertEquals("Move up", on()); key(KeyEvent.KEYCODE_DPAD_LEFT); assertEquals("Song 7", on())
+                key(KeyEvent.KEYCODE_DPAD_RIGHT); key(KeyEvent.KEYCODE_DPAD_CENTER); pass(500); assertEquals(5, order().indexOf("Song 7")); assertEquals("Move up", on()); key(KeyEvent.KEYCODE_DPAD_CENTER); pass(500); assertEquals(4, order().indexOf("Song 7")); assertEquals("Move down", on()); key(KeyEvent.KEYCODE_DPAD_CENTER); pass(500); key(KeyEvent.KEYCODE_DPAD_LEFT, 2); assertEquals("with its song", "Song 7", on()) }
+            roam(side) { nav.open && nav.side == side }; rule.runOnUiThread { nav.open = false }; pass(1500) }
+        rule.runOnUiThread { nav.spot = true }; pass(2500); roam("board") { nav.spot }
+        rule.runOnUiThread { nav.spot = false }; pass(1500); rule.runOnUiThread { nav.ask = "song"; nav.spot = true }; pass(2500); roam("answers") { nav.spot && nav.ask == "song" }
+        key(KeyEvent.KEYCODE_BACK); pass(1200); println("BACK answers: spot ${nav.spot} ask '${nav.ask}' on ${node()?.let(::named)}"); var n = 0; while (nav.spot && n++ < 4) { key(KeyEvent.KEYCODE_BACK); pass(1200); println("BACK: spot ${nav.spot} on ${node()?.let(::named)}") }; if (nav.spot) wrong += "Back does not leave the search"
+        rule.runOnUiThread { nav.go(Page.Mine2("queued")) }; pass(1500); rule.runOnUiThread { app.library.editQueued { songs.take(6) } }; pass(1500); rule.runOnUiThread { nav.page?.invoke() }; pass(600); println("LIST on ${node()?.let(::named)}")
+        key(KeyEvent.KEYCODE_DPAD_DOWN); val held = node()?.let { named(it) }; key(KeyEvent.KEYCODE_MENU); pass(1200); assertTrue("the sheet of $held", nav.menu); roam("sheet") { nav.menu }; key(KeyEvent.KEYCODE_BACK); pass(1500); assertFalse(nav.menu); assertEquals("back on the song", held, node()?.let { named(it) })
+        println("ROAMED " + wrong.size + "\n" + wrong.distinct().joinToString("\n")); assertTrue(wrong.joinToString("\n"), wrong.isEmpty())
+    }
     private fun onStage() = rule.onAllNodes(isFocused()).fetchSemanticsNodes().lastOrNull()?.config?.getOrNull(androidx.compose.ui.semantics.SemanticsActions.OnClick)?.label?.startsWith("Open Album 1") == true
 
     @Test @Config(qualifiers = "w960dp-h540dp-land-television-xhdpi-keyshidden-dpad") fun theSongAtTheFoot() {

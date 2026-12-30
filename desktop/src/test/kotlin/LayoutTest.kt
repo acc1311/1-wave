@@ -54,6 +54,10 @@ class LayoutTest {
         for ((n, page) in listOf("explore" to Page.Explore, "library" to Page.Mine, "liked" to Page.Mine2("liked"), "settings" to Page.SettingsPage, "studio" to Page.Studio)) for (f in listOf(Form.Desk, Form.Tv)) { val name = "page-${f.name.lowercase()}-$n"; if (!want(name)) continue
             val a = app(f) { it.library.settings { s -> s.copy(look = Look.Dark) } }; a.nav.go(page); if (n == "settings") a.nav.part = "Look"; a.start(); if (f == Form.Desk) scene(a, f, 1300, 860, name) {} else scene(a, f, 960, 540, name) {} }
     }
+    /** The whole window with its own title bar, in the colours of the page. */
+    @Test fun titleBarWearsThePage() = runBlocking(Dispatchers.Main) { for (look in listOf(Look.Dark, Look.Light)) { val a = app(Form.Desk) { it.library.settings { s -> s.copy(look = look) } }; a.start(); YtMusic.region = "IN"; YtMusic.language = "en"; val den = System.getenv("DEN")?.toFloat() ?: 1f
+        val s = Scene(ImageComposeScene((1300 * den).toInt(), (860 * den).toInt(), Density(den), coroutineContext = Dispatchers.Main) { androidx.compose.foundation.layout.Column { TitleRow("Neon Rivers • The Lanterns", look == Look.Dark, true, false, {}, {}, {}) { it() }; BbmApp(a, Form.Desk, still = true) } }, "bar")
+        try { s.run(130); assertEquals(1, s.keys("Minimise")); assertEquals(look == Look.Dark, Chrome.paint?.dark); s.shot("window-${look.name.lowercase()}") } finally { s.sc.close(); a.scope.cancel() } } }
     /** The song is in the bar and nowhere else until the panel is asked for; the panel can be closed on itself, and the choice is kept. */
     @Test fun panelIsOptionalAndRemembered() = runBlocking(Dispatchers.Main) {
         val a = app(Form.Desk); a.start(); fun on() = a.library.data.value.settings.songPanel
