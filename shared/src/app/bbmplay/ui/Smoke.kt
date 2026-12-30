@@ -73,21 +73,25 @@ fun smoked(p: Paint): Paint = staged(p).copy(ground = Color(0xFF101114), panel =
  * It has a switch of its own and does not ask whether sheets are frosted.
  */
 @Composable
-fun BoxScope.SmokePane(/** Words stand on it: what lies behind melts further, so that the two are never read together. */ words: Boolean = false, lift: Dp = 10.dp) {
+fun BoxScope.SmokePane(/** Words stand on it: what lies behind melts further, so that the two are never read together. */ words: Boolean = false, lift: Dp = 10.dp, /** Milky instead of clear, for places where only soft colour lies behind: clear glass would not be seen there. */ frost: Boolean = false) {
     val app = LocalApp.current; val haze = LocalHaze.current; val d by app.library.data.collectAsState(); val glass = d.settings.navigationGlass
     val live = glass && haze != null && app.platform.blurs && !app.light && LocalForm.current != Form.Tv
     val lens = remember(live) { if (live) app.platform.lens() else null }
     if (live) Box(Modifier.matchParentSize().shadow(lift, CircleShape, clip = false).clip(CircleShape)
         .then(if (lens != null) Modifier.graphicsLayer { if (size.minDimension >= 2f) renderEffect = lens.of(size.width, size.height, size.minDimension * 0.40f, size.minDimension * 0.46f, if (words) Smoke.WORDS else Smoke.SIGNS) } else Modifier)
-        .hazeEffect(haze!!) { blurRadius = (if (skiko) 0.8.dp else 2.2.dp) * if (words) 3.4f else 1f; noiseFactor = 0f; inputScale = if (skiko) HazeInputScale.Fixed(0.5f) else HazeInputScale.Auto; backgroundColor = Color.Black; tints = if (lens != null) emptyList() else listOf(HazeTint(Color.Black.copy(if (words) Smoke.KEEPS_WORDS else Smoke.KEEPS))) })
+        .hazeEffect(haze!!) { blurRadius = (if (skiko) 0.8.dp else 2.2.dp) * if (frost) 9f else if (words) 3.4f else 1f; noiseFactor = 0f; inputScale = if (skiko) HazeInputScale.Fixed(0.5f) else HazeInputScale.Auto; backgroundColor = Color.Black; tints = if (lens != null) emptyList() else listOf(HazeTint(Color.Black.copy(if (words) Smoke.KEEPS_WORDS else Smoke.KEEPS))) })
     else Box(Modifier.matchParentSize().clip(CircleShape).background(if (glass) Color(0xFF060709).copy(if (words) Smoke.KEEPS_WORDS else Smoke.KEEPS) else Smoke.Solid))
-    Box(Modifier.matchParentSize().smokeRim())
+    if (frost && glass) Box(Modifier.matchParentSize().clip(CircleShape).background(Frost))
+    Box(Modifier.matchParentSize().smokeRim(frost && glass))
 }
 
+/** Light caught in the milk of the pane: most of it under the upper edge, a little rising again from below. */
+private val Frost = Brush.verticalGradient(0f to Color.White.copy(0.25f), 0.45f to Color.White.copy(0.13f), 0.8f to Color.White.copy(0.11f), 1f to Color.White.copy(0.18f))
+
 /** The body of the glass gets darker right before its edge, and the edge catches a hair of light, most of it above. */
-private fun Modifier.smokeRim(): Modifier = drawWithCache {
+private fun Modifier.smokeRim(bright: Boolean = false): Modifier = drawWithCache {
     val r = size.minDimension / 2; val fine = 0.9.dp.toPx(); val band = 4.5.dp.toPx()
-    val light = Brush.verticalGradient(0f to Color.White.copy(0.42f), 0.35f to Color.White.copy(0.14f), 0.7f to Color.White.copy(0.10f), 1f to Color.White.copy(0.30f))
+    val light = Brush.verticalGradient(0f to Color.White.copy(if (bright) 0.68f else 0.42f), 0.35f to Color.White.copy(if (bright) 0.24f else 0.14f), 0.7f to Color.White.copy(if (bright) 0.16f else 0.10f), 1f to Color.White.copy(if (bright) 0.44f else 0.30f))
     val sheen = Brush.verticalGradient(0f to Color.White.copy(0.07f), 0.5f to Color.White.copy(0.015f), 1f to Color.Transparent)
     onDrawBehind {
         drawRoundRect(sheen, Offset.Zero, size, cornerRadius = CornerRadius(r))

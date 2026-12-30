@@ -20,21 +20,21 @@ import java.time.*
 import java.time.format.DateTimeFormatter
 
 /** One bar: what stands under it (or nothing), what it is called when touched, and how long music played. */
-internal data class Bar(val label: String, val name: String, val seconds: Int)
+internal data class Stave(val label: String, val name: String, val seconds: Int)
 internal val Spans = listOf("Week", "Month", "Year", "All time")
 
 /** The first day that counts. Whole days and months, so that the bars add up to the number above them. */
 internal fun spanStart(span: Int, today: LocalDate): LocalDate? = when (span) { 0 -> today.minusDays(6); 1 -> today.minusDays(29); 2 -> today.withDayOfMonth(1).minusMonths(11); else -> null }
 
 /** Days for a week and a month, months for a year, and years once there are more than twelve months. */
-internal fun trend(days: Map<LocalDate, Int>, span: Int, today: LocalDate): List<Bar> {
+internal fun trend(days: Map<LocalDate, Int>, span: Int, today: LocalDate): List<Stave> {
     val day = DateTimeFormatter.ofPattern("d MMM"); val month = DateTimeFormatter.ofPattern("MMM"); val full = DateTimeFormatter.ofPattern("MMMM yyyy")
-    if (span <= 1) { val n = if (span == 0) 7 else 30; return (n - 1 downTo 0).map { back -> val d = today.minusDays(back.toLong()); Bar(if (span == 0) d.format(DateTimeFormatter.ofPattern("EEE")) else if (back % 7 == 1) d.format(day) else "", d.format(DateTimeFormatter.ofPattern("EEE d MMM")), days[d] ?: 0) } }
+    if (span <= 1) { val n = if (span == 0) 7 else 30; return (n - 1 downTo 0).map { back -> val d = today.minusDays(back.toLong()); Stave(if (span == 0) d.format(DateTimeFormatter.ofPattern("EEE")) else if (back % 7 == 1) d.format(day) else "", d.format(DateTimeFormatter.ofPattern("EEE d MMM")), days[d] ?: 0) } }
     val now = YearMonth.from(today); val first = if (span == 2) now.minusMonths(11) else days.keys.minOrNull()?.let { YearMonth.from(it) } ?: now
     val sums = HashMap<YearMonth, Int>(); days.forEach { (d, s) -> sums.merge(YearMonth.from(d), s, Int::plus) }
     val months = generateSequence(first) { it.plusMonths(1) }.takeWhile { it <= now }.toList()
-    if (months.size <= 12) return months.map { Bar(it.format(month), it.format(full), sums[it] ?: 0) }
-    return (first.year..now.year).map { y -> Bar("$y", "$y", sums.entries.sumOf { if (it.key.year == y) it.value else 0 }) }
+    if (months.size <= 12) return months.map { Stave(it.format(month), it.format(full), sums[it] ?: 0) }
+    return (first.year..now.year).map { y -> Stave("$y", "$y", sums.entries.sumOf { if (it.key.year == y) it.value else 0 }) }
 }
 
 internal fun playedFor(seconds: Int): String { val m = seconds / 60; return if (seconds in 1..59) "under 1 min" else if (m >= 60) "${m / 60} h" + (if (m % 60 > 0) " ${m % 60} min" else "") else "$m min" }
@@ -42,7 +42,7 @@ private fun hour(i: Int) = when { i % 24 == 0 -> "12 am"; i % 24 == 12 -> "12 pm
 
 /** Bars on one line. The tallest is chosen until another is touched or pointed at, and its value stands above them all. */
 @Composable
-private fun Bars(title: String, bars: List<Bar>, tall: Dp, marks: List<String>? = null) { val p = paint; val top = bars.maxOfOrNull { it.seconds }?.coerceAtLeast(1) ?: return; val still = LocalStill.current
+private fun Bars(title: String, bars: List<Stave>, tall: Dp, marks: List<String>? = null) { val p = paint; val top = bars.maxOfOrNull { it.seconds }?.coerceAtLeast(1) ?: return; val still = LocalStill.current
     var picked by remember(bars) { mutableIntStateOf(bars.indices.maxBy { bars[it].seconds }) }; val here = bars[picked.coerceIn(bars.indices)]
     val grow = remember(bars) { Animatable(if (still) 1f else 0f) }; LaunchedEffect(bars) { grow.animateTo(1f, spring(0.85f, 220f)) }
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) { T(title, Type.item, Modifier.weight(1f)); Spacer(Modifier.width(12.dp)); T("${here.name}, ${playedFor(here.seconds)}", Type.small, color = p.soft) }
@@ -71,7 +71,7 @@ private fun Fact(icon: ImageVector, number: String, name: String, modifier: Modi
 fun LookBack() { val app = LocalApp.current; val h by app.library.history.collectAsState(); val p = paint; val still = LocalStill.current; var span by rememberSaveable { mutableIntStateOf(1) }
     val today = LocalDate.now(); val zone = ZoneId.systemDefault(); val start = spanStart(span, today)
     val l = remember(h.size, span, today) { app.library.lookBack(start?.atStartOfDay(zone)?.toInstant()?.toEpochMilli() ?: 0L) }
-    val bars = remember(l, span) { trend(l.days, span, today) }; val hours = remember(l) { l.hours.mapIndexed { i, s -> Bar("", "${hour(i)} to ${hour(i + 1)}", s) } }
+    val bars = remember(l, span) { trend(l.days, span, today) }; val hours = remember(l) { l.hours.mapIndexed { i, s -> Stave("", "${hour(i)} to ${hour(i + 1)}", s) } }
     // The new numbers come in from the side the hand has pulled them from.
     val slide = remember { Animatable(0f) }; var from by remember { mutableIntStateOf(span) }
     LaunchedEffect(span) { if (span != from && !still) { slide.snapTo(if (span > from) 1f else -1f); from = span; slide.animateTo(0f, Springs.soft) } else from = span }
